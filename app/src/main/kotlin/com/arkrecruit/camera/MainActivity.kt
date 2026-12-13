@@ -29,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.camera.core.ImageAnalysis
 import com.arkrecruit.vision.CameraBandPipeline
+import com.arkrecruit.vision.LiveRecruitAnalyzer
 import com.arkrecruit.vision.OcrEngine
 import com.arkrecruit.vision.ScreenshotPipeline
 import kotlinx.coroutines.CancellationException
@@ -82,6 +84,8 @@ class MainActivity : ComponentActivity() {
     /** 预览/拍照内容的宽高比（宽/高，竖屏下 <1）。FIT_CENTER + 容器约束的所见即所得契约依赖它 */
     private val previewAspect = mutableStateOf(0.75f)
     private val cameraExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val analysisExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var liveAnalyzer: LiveRecruitAnalyzer? = null
 
     /** 识别进行中到来的导入请求 —— 排队而非静默丢弃（真机反馈：用户以为图没选上） */
     @Volatile
@@ -160,6 +164,12 @@ class MainActivity : ComponentActivity() {
                             state.manualSelected.clear()
                             state.manualSelected.addAll(state.recognizedTags.value)
                             state.manualOpen.value = true
+                        },
+                        onResetLive = {
+                            liveAnalyzer?.reset()
+                            state.liveQuads.value = emptyList()
+                            state.liveProgressDone.value = -1
+                            state.statusLine.value = "重新扫描中…"
                         },
                         previewAspect = previewAspect.value,
                     )
@@ -318,11 +328,58 @@ class MainActivity : ComponentActivity() {
                     .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
                     .build()
 
+                // M4 实时分析：几何检测逐帧跑（毫秒级），OCR 轮次串行（秒级）。
+                // 分辨率必须显式给 1280x720 —— 默认 640x480 时 chip 只剩 ~50px 宽，
+                // 放大 2 倍也才 100px，ML Kit 对这么小字的识别率直接报废。
+                val analysis = ImageAnalysis.Builder()
+                    .setResolutionSelector(
+                        androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                            .setResolutionStrategy(
+                                androidx.camera.core.resolutionselector.ResolutionStrategy(
+                                    android.util.Size(1280, 720),
+                                    androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+                                )
+                            )
+                            .build()
+                    )
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                val analyzer = LiveRecruitAnalyzer(
+                    corrector = state.corrector,
+                    engine = engine(),
+                    scope = lifecycleScope,
+                    onOverlay = { quads, locked ->
+                        runOnUiThread {
+                            state.liveQuads.value = quads
+                            state.liveLocked.value = locked
+                        }
+                    },
+                    onProgress = { done, total ->
+                        runOnUiThread {
+                            state.liveProgressDone.value = done
+                            state.liveProgressTotal.value = total
+                            if (!state.analyzing.value && done in 1 until total) {
+                                state.statusLine.value = "实时识别中：已确认 $done/$total 个标签"
+                            }
+                        }
+                    },
+                    onResult = { tags, uncertain, passPath ->
+                        runOnUiThread {
+                            if (!state.analyzing.value) {
+                                state.onRecognized(tags, uncertain, passPath, 0L)
+                            }
+                        }
+                    },
+                )
+                liveAnalyzer = analyzer
+                analysis.setAnalyzer(analysisExecutor, analyzer)
+
                 camera = provider.bindToLifecycle(
                     this,
                     CameraSelector.DEFAULT_BACK_CAMERA,
                     preview,
                     capture,
+                    analysis,
                 )
                 imageCapture = capture
                 // 竖屏下预览被旋转 90°：内容是竖长的，宽高比 = 短边/长边
@@ -433,6 +490,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         cameraExecutor.shutdown()
+        analysisExecutor.shutdown()
         // 注意：绝不 close 共享 OCR 引擎 —— in-flight 的 native 推理与 close 竞争会 SIGSEGV
         // （参考项目 v2.9.2 设计，见 companion object 注释）
     }

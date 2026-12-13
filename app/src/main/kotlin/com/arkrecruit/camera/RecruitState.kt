@@ -46,6 +46,15 @@ class RecruitState {
     val topCombos = mutableStateListOf<ComboView>()
     val noComboMessage = mutableStateOf<String?>(null)
 
+    // ---- 实时识别（M4）----
+    /** 检测到的 chip 四边形（归一化坐标），空列表 = 无检出/不绘制 */
+    val liveQuads = mutableStateOf<List<FloatArray>>(emptyList())
+    /** 几何已锁定（稳定 5 chip） */
+    val liveLocked = mutableStateOf(false)
+    /** 投票共识进度：-1 = 未开始 */
+    val liveProgressDone = mutableStateOf(-1)
+    val liveProgressTotal = mutableStateOf(5)
+
     // ---- 手动输入 ----
     val manualSelected = mutableStateListOf<String>()
     val manualOpen = mutableStateOf(false)

@@ -50,6 +50,9 @@ class ButtonOcr(
         val candidates: List<String>,
         /** 本轮有超时 OCR 且其提交图可能是 src 本身的视图（crop == src）→ 调用方不得回收 src */
         val srcTainted: Boolean,
+        /** 最佳候选（首元素）是否来自精确命中（OCR 原文就是合法标签）——
+         *  多帧投票的平局裁决需要它：精确读出的证据强度远高于纠错猜测 */
+        val bestIsExact: Boolean = false,
     )
 
     companion object {
@@ -73,11 +76,21 @@ class ButtonOcr(
         var firstRaw: String? = null
         var tainted = false
 
+        // 本轮是否有过精确命中（其对应标签必为 out[0]）
+        var exactHit = false
+
+        fun finish(): ChipRead {
+            // 精确命中即提前收工且排最前 —— 首候选是否精确命中等价于
+            // 「首个候选对应一次精确命中」。out[0] 是精确标签的判定：
+            // 精确命中路径 return 时它必在首位，纠错猜测路径不会产生精确命中标记。
+            return ChipRead(out, tainted, bestIsExact = exactHit)
+        }
+
         // 4 字标签在 2x 下容易截断，所以 3x/4x 也在主循环
         val plain = floatArrayOf(2f, 3f, 1.5f, 4f)
         for (s in plain) {
             val left = deadlineMs - nowMs()
-            if (left < 600) return ChipRead(out, tainted)
+            if (left < 600) return finish()
             val attempt = ocrScaled(src, box, s, enhance = false, timeoutMs = minOf(SLOT_TIMEOUT_MS, left))
             if (attempt.srcTainted) tainted = true
             val raw = attempt.text ?: continue
@@ -92,21 +105,22 @@ class ButtonOcr(
                     // 先到先得会让正确的永远排在后面
                     out.remove(tag)
                     out.add(0, tag)
+                    exactHit = true
                 } else if (!out.contains(tag)) {
                     out.add(tag)
                 }
             }
 
             // 只有真读到完整标签才停止重试；纠错猜出的继续试更大倍率
-            if (exact) return ChipRead(out, tainted)
+            if (exact) return finish()
         }
-        if (!out.isEmpty()) return ChipRead(out, tainted)
+        if (!out.isEmpty()) return finish()
 
         // 第二轮：反色增强（深底白字 → 白底黑字）
         val boost = floatArrayOf(2f, 3f)
         for (s in boost) {
             val left = deadlineMs - nowMs()
-            if (left < 600) return ChipRead(out, tainted)
+            if (left < 600) return finish()
             val attempt = ocrScaled(src, box, s, enhance = true, timeoutMs = minOf(SLOT_TIMEOUT_MS, left))
             if (attempt.srcTainted) tainted = true
             val raw = attempt.text ?: continue
@@ -116,18 +130,19 @@ class ButtonOcr(
                 if (corrector.isExactTag(raw)) {
                     out.remove(tag)
                     out.add(0, tag)
-                    return ChipRead(out, tainted)
+                    exactHit = true
+                    return finish()
                 }
                 if (!out.contains(tag)) out.add(tag)
             }
         }
-        if (!out.isEmpty()) return ChipRead(out, tainted)
+        if (!out.isEmpty()) return finish()
 
         // 第三轮：有原始文本但 normalize 判不出（残片）→ 列出强相关候选交全局分配
         if (firstRaw != null) {
             out.addAll(corrector.plausibleTags(firstRaw))
         }
-        return ChipRead(out, tainted)
+        return finish()
     }
 
     private class ScaledOcr(

@@ -24,5 +24,7 @@ android {
 dependencies {
     api(project(":core"))
     implementation(libs.mlkit.text.recognition.chinese)
+    // M4 实时帧分析直接消费 CameraX 的 ImageProxy（Y 平面检测 + toBitmap OCR 快照）
+    implementation(libs.androidx.camera.core)
     testImplementation(libs.junit)
 }

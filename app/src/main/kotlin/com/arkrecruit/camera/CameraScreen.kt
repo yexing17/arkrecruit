@@ -77,6 +77,7 @@ fun CameraScreen(
     onOpenGallery: () -> Unit,
     onExportLog: () -> Unit,
     onCorrect: () -> Unit,
+    onResetLive: () -> Unit,
     /** 预览内容的宽高比（宽/高，竖屏下 <1）；null 时用 3:4 默认 */
     previewAspect: Float,
 ) {
@@ -112,6 +113,11 @@ fun CameraScreen(
                         modifier = Modifier.fillMaxSize(),
                     )
                     ViewfinderOverlay(Modifier.fillMaxSize())
+                    LiveDetectionOverlay(
+                        quads = state.liveQuads.value,
+                        locked = state.liveLocked.value,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
             } else {
                 Column(
@@ -198,6 +204,9 @@ fun CameraScreen(
                 TextButton(onClick = onOpenManual) {
                     Text("手动输入", color = RecruitColors.TextDim, fontSize = 13.sp)
                 }
+                TextButton(onClick = onResetLive) {
+                    Text("重新识别", color = RecruitColors.TextDim, fontSize = 13.sp)
+                }
                 TextButton(onClick = onExportLog) {
                     Text("日志导出", color = RecruitColors.TextDim, fontSize = 13.sp)
                 }
@@ -213,6 +222,39 @@ fun CameraScreen(
                 .background(RecruitColors.Panel),
             onCorrect = onCorrect,
         )
+    }
+}
+
+/**
+ * 实时检测框 overlay（M4）：归一化四边形直接画在预览容器上 ——
+ * 与取景框同一坐标契约（容器==内容），无需额外映射。
+ * 未锁定时琥珀色虚线感（低 alpha），锁定后亮绿实心。
+ */
+@Composable
+fun LiveDetectionOverlay(
+    quads: List<FloatArray>,
+    locked: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (quads.isEmpty()) return
+    val color = if (locked) Color(0xFF4CAF50) else Color(0x99FFB020)
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        for (q in quads) {
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(q[0] * w, q[1] * h)
+                lineTo(q[2] * w, q[3] * h)
+                lineTo(q[4] * w, q[5] * h)
+                lineTo(q[6] * w, q[7] * h)
+                close()
+            }
+            drawPath(
+                path = path,
+                color = color,
+                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3f),
+            )
+        }
     }
 }
 

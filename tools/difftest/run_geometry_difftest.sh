@@ -11,10 +11,10 @@ echo "输入数: $(wc -l < "$WORK/inputs.txt")"
 
 javac -encoding UTF-8 -d "$WORK/ref" tools/difftest/ReferenceGeometry.java tools/difftest/RefGeomDump.java
 
-VISION_CLASSES=$(ls -d "$ROOT"/vision/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug 2>/dev/null || echo "")
+VISION_CLASSES=$(ls -d "$ROOT"/vision/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes 2>/dev/null || echo "")
 if [ -z "$VISION_CLASSES" ]; then
     ./gradlew :vision:compileDebugKotlin -q
-    VISION_CLASSES=$(ls -d "$ROOT"/vision/build/intermediates/runtime_library_classes_dir/debug/bundleLibRuntimeToDirDebug)
+    VISION_CLASSES=$(ls -d "$ROOT"/vision/build/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes)
 fi
 STDLIB=$(find ~/.gradle/caches/modules-2 -name "kotlin-stdlib-2.4.20.jar" 2>/dev/null | head -1)
 CORE_JAR="$ROOT/core/build/libs/core.jar"
