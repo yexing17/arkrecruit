@@ -36,6 +36,44 @@ class TagCorrector(
      * 为什么按行分段：如果先把 '\n' 抹掉，「近战」+「位移」两行会拼成
      * 「近战位移」，规则③ 的 contains 就会产出假阳性「近战位」。
      */
+    /**
+     * 整屏 OCR 文本的保守标签提取（行级贪心最长优先扫描）。
+     *
+     * 为什么不能用 whole.contains(v) 逐标签判断（审查实锤的子串膨胀）：
+     * 「资深干员」是「高级资深干员」的真子串 —— OCR 完全正确读出
+     * 「高级资深干员」时，contains 判断会凭空多认一个并不存在的「资深干员」，
+     * 直接违反「宁可少认不能认错」铁律，还会把真标签挤出 take(5)。
+     *
+     * 正确语义：逐行扫描，每次取**最长**的可匹配标签，命中后从行中移除
+     * （防止短标签从长标签的残躯里再认一次），同一行内继续扫直到无命中。
+     * 行级隔离同时保留了参考实现的防跨行拼接设计。
+     */
+    fun extractTagsFromWholeText(whole: String): List<String> {
+        val found = LinkedHashSet<String>()
+        // 长标签优先是正确性的核心：子串永远不能先于母串命中
+        val byLenDesc = validTags.sortedByDescending { it.length }
+        for (line in whole.split('\n')) {
+            if (line.isBlank()) continue
+            var rest = line
+            var progressed = true
+            while (progressed) {
+                progressed = false
+                for (tag in byLenDesc) {
+                    if (tag in found) continue
+                    val idx = rest.indexOf(tag)
+                    if (idx >= 0) {
+                        found.add(tag)
+                        // 移除命中片段，残躯不许再产生标签
+                        rest = rest.substring(0, idx) + rest.substring(idx + tag.length)
+                        progressed = true
+                        break
+                    }
+                }
+            }
+        }
+        return found.toList()
+    }
+
     fun normalize(raw: String?): String? {
         if (raw == null) return null
         val lines = raw.split(Regex("[\\r\\n]+"))

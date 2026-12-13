@@ -246,8 +246,13 @@ object ChipDetector {
                 lastBest = t
             }
         }
+        // 钳制范围：下限 60 防全暗画面阈值崩塌；
+        // 上限 220 —— 明亮场景（chip 160~200）的正确分割点天然在 160~220，
+        // 早期钳 160 会把阈值按进 chip 分布内部导致全漏检（审查数值实锤）。
+        // 「反光高光误判为深色」的担忧不成立：高光亮度远高于 chip，
+        // 分割点落在 chip 与高光之间时 chip 仍是暗侧。
         val bestT = if (firstBest >= 0) (firstBest + lastBest + 1) / 2 else 95
-        return bestT.coerceIn(60, 160)
+        return bestT.coerceIn(60, 220)
     }
 
     /**
@@ -262,7 +267,14 @@ object ChipDetector {
      *  3. 找「列起点对齐 + 高度一致(±15%)」的连续行组，取元素总数最多
      *  4. 兜底：找不到成组规律时退回元素最多的一行
      */
-    fun pickTagGroup(boxes: List<IntRect>): List<IntRect> {
+    /**
+     * @param columnAlignTol 两行「列起点对齐」容差（像素）。
+     *   截图路径必须保持默认 8（参考实测口径，差分测试守护）；
+     *   相机路径应传入随 chip 尺寸缩放的值（如 chip 高度的 0.3~0.5 倍）——
+     *   手持 roll 1~2.5° 时两行列起点像素偏移就超过 8px，
+     *   绝对容差在高分辨率照片上会把第二行整体丢弃（审查确认项）。
+     */
+    fun pickTagGroup(boxes: List<IntRect>, columnAlignTol: Int = 8): List<IntRect> {
         if (boxes.size <= 1) return boxes
 
         // ① 按行聚类
@@ -307,8 +319,8 @@ object ChipDetector {
 
             for (j in i + 1 until good.size) {
                 val row = good[j]
-                // 列起点要对得上（容差 8px）
-                if (kotlin.math.abs(row[0].left - prevLeft) > 8) break
+                // 列起点要对得上
+                if (kotlin.math.abs(row[0].left - prevLeft) > columnAlignTol) break
                 // 行间距要合理
                 val gap = row[0].top - prevTop
                 if (gap <= 0 || gap > maxOf(60, row[0].height * 4)) break

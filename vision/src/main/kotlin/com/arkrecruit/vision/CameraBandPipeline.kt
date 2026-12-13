@@ -80,9 +80,32 @@ class CameraBandPipeline(
         val strip = Bitmap.createBitmap(src, bl, bt, br - bl, bb - bt)
 
         val rows = ScreenshotPipeline.BitmapRowSource(strip)
-        val threshold = ChipDetector.adaptiveLuminanceThreshold(rows)
-        val boxes = ChipDetector.findDarkBars(rows, threshold)
-        val group = ChipDetector.pickTagGroup(boxes)
+        var threshold = ChipDetector.adaptiveLuminanceThreshold(rows)
+
+        // 阈值回退扫描（审查确认项的对策）：取景带内混入深色侵入像素
+        // （手影/屏幕边框/暗环境）时，全局 Otsu 会在错误的类间下刀，
+        // 阈值落进 chip 分布内部导致填充率崩坏。此时正确阈值系统性偏高，
+        // 反之照明过亮时偏低 —— 用检出组大小作为目标函数直接优化，比
+        // 任何直方图启发式都更接近我们真正关心的东西。
+        var boxes = emptyList<ChipDetector.IntRect>()
+        var group = emptyList<ChipDetector.IntRect>()
+        for (delta in intArrayOf(0, 35, -25, 70)) {
+            val thr = (threshold + delta).coerceIn(40, 240)
+            val b = ChipDetector.findDarkBars(rows, thr)
+            // 列对齐容差随 chip 尺寸缩放：绝对 8px 是高分辨率相机照片的系统性漏检源
+            // （手持 roll 1~2.5° 两行起点偏移就超 8px，第二行整行被丢弃 —— 审查确认项）。
+            // 用矩高中位数的 0.4 倍，下限保持参考口径 8px（截图级轻微倾斜不受影响）
+            val medH = b.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+            val colTol = maxOf(8, (medH * 0.4).toInt())
+            val g = ChipDetector.pickTagGroup(b, colTol)
+            if (g.size > group.size) {
+                group = g
+                boxes = b
+                if (delta != 0) threshold = thr
+            }
+            // 检出完整 5 chip 就收工；全扫一遍也只有几毫秒（检测在降采样网格上）
+            if (group.size >= 5) break
+        }
         DebugLog.log(
             "bandGeometry",
             "src=${src.width}x${src.height} strip=${strip.width}x${strip.height} " +
@@ -125,16 +148,22 @@ class CameraBandPipeline(
                 if (timeout < WHOLE_FRAME_MIN_BUDGET_MS) {
                     note = "时间预算不足，跳过全幅兜底"
                 } else {
-                    val attempt = engine.recognizeAttempt(src, timeout)
+                    // 全幅 OCR 必须先降采样（与 M0 整帧流水线同一事实：
+                    // 公招文字 2000px 足够清晰；50MP 原图直交 OCR 必超 12s 上限 ——
+                    // 白等、零产出、还污染 src 迫使泄漏）。缩放副本超时不污染 src。
+                    val frame = OcrEngine.downscaleToMaxDimension(src, 2000)
+                    val attempt = engine.recognizeAttempt(frame, timeout)
                     if (attempt.failure != null) buttonOcr.markFailure(attempt.failure)
-                    if (attempt.timedOut) tainted = true  // 全幅提交的就是 src 本身
+                    // frame 是缩放副本时超时不污染 src；未缩放（frame===src）才污染
+                    if (attempt.timedOut && frame === src) tainted = true
                     val whole = attempt.output?.joinedText.orEmpty()
                     if (whole.isEmpty()) {
                         note = attempt.failure?.let { "全幅 OCR 失败：$it" } ?: "全幅 OCR 返回空"
                     } else {
+                        val extracted = corrector.extractTagsFromWholeText(whole)
                         var added = false
-                        for (v in corrector.validTags) {
-                            if (whole.contains(v) && !tags.contains(v)) {
+                        for (v in extracted) {
+                            if (!tags.contains(v)) {
                                 tags.add(v)
                                 added = true
                             }

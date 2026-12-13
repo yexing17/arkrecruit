@@ -16,7 +16,7 @@ public class KtGeomDump {
                     Integer.parseInt(n[0]), Integer.parseInt(n[1]),
                     Integer.parseInt(n[2]), Integer.parseInt(n[3])));
             }
-            List<ChipDetector.IntRect> group = ChipDetector.INSTANCE.pickTagGroup(boxes);
+            List<ChipDetector.IntRect> group = ChipDetector.INSTANCE.pickTagGroup(boxes, 8);
             StringBuilder sb = new StringBuilder("G:");
             for (ChipDetector.IntRect r : group) sb.append(fmt(r)).append(";");
             sb.append(" | C:");

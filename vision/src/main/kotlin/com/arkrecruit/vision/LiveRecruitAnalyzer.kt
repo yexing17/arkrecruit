@@ -171,7 +171,9 @@ class LiveRecruitAnalyzer(
                 val thr = ChipDetector.adaptiveLuminanceThreshold(display)
                 val view = if (lockedAngle == 0.0) display else
                     FrameGeometry.RotatedRowSource(display, lockedAngle, display.width / 2.0, display.height / 2.0)
-                val group = ChipDetector.pickTagGroup(ChipDetector.findDarkBars(view, thr))
+                val watchBoxes = ChipDetector.findDarkBars(view, thr)
+                val watchMedH = watchBoxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+                val group = ChipDetector.pickTagGroup(watchBoxes, maxOf(8, (watchMedH * 0.4).toInt()))
                 if (group.size == 5) {
                     doneEmptyStreak = 0
                 } else {
@@ -200,8 +202,9 @@ class LiveRecruitAnalyzer(
             val view = if (lockedAngle == 0.0) display else
                 FrameGeometry.RotatedRowSource(display, lockedAngle, display.width / 2.0, display.height / 2.0)
             val boxes = ChipDetector.findDarkBars(view, thr)
+            val medH = boxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
             DeskewedDetection.Deskewed(
-                group = ChipDetector.pickTagGroup(boxes),
+                group = ChipDetector.pickTagGroup(boxes, maxOf(8, (medH * 0.4).toInt())),
                 allBoxes = boxes,
                 angleDeg = lockedAngle,
                 centerX = display.width / 2.0,

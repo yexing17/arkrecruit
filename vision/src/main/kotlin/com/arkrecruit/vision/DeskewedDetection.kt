@@ -36,7 +36,7 @@ object DeskewedDetection {
         /** 旋转中心（源图坐标），反投影需要 */
         val centerX: Double,
         val centerY: Double,
-        /** 自适应亮度阈值（诊断用） */
+        /** 实际胜出的亮度阈值（回退扫描可能上浮，诊断用） */
         val threshold: Int,
     ) {
         /** 旋转视图点 → 源图坐标（画 overlay、裁切用） */
@@ -77,30 +77,47 @@ object DeskewedDetection {
         val cx = src.width / 2.0
         val cy = src.height / 2.0
 
-        fun scan(angle: Double): Pair<List<ChipDetector.IntRect>, List<ChipDetector.IntRect>> {
+        fun scanWith(thr: Int, angle: Double): Pair<List<ChipDetector.IntRect>, List<ChipDetector.IntRect>> {
             val view = if (angle == 0.0) src else FrameGeometry.RotatedRowSource(src, angle, cx, cy)
-            val boxes = ChipDetector.findDarkBars(view, luminanceThreshold)
-            return ChipDetector.pickTagGroup(boxes) to boxes
+            val boxes = ChipDetector.findDarkBars(view, thr)
+            // 相机帧路径：列对齐容差随 chip 高度缩放（绝对 8px 在倾斜+高分辨率下丢第二行）
+            val medH = boxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+            val colTol = maxOf(8, (medH * 0.4).toInt())
+            return ChipDetector.pickTagGroup(boxes, colTol) to boxes
         }
 
         var bestAngle = 0.0
+        var bestThr = luminanceThreshold
         var bestGroup: List<ChipDetector.IntRect> = emptyList()
         var bestBoxes: List<ChipDetector.IntRect> = emptyList()
-        for (a in SCAN_ANGLES) {
-            val (group, boxes) = scan(a)
-            // 严格更大才换 —— 扫描顺序里 0° 在前，并列时自然偏好小角度
-            if (group.size > bestGroup.size) {
-                bestAngle = a
-                bestGroup = group
-                bestBoxes = boxes
+
+        fun scanAll(thr: Int) {
+            for (a in SCAN_ANGLES) {
+                val (group, boxes) = scanWith(thr, a)
+                // 严格更大才换 —— 扫描顺序里 0° 在前，并列时自然偏好小角度
+                if (group.size > bestGroup.size) {
+                    bestAngle = a
+                    bestThr = thr
+                    bestGroup = group
+                    bestBoxes = boxes
+                }
             }
+        }
+
+        scanAll(luminanceThreshold)
+        // 阈值回退（非双峰反例的兜底）：Otsu 被深色侵入像素带偏时，
+        // 正确分割点系统性偏高；扫不出像样组时上浮重试一轮
+        if (bestGroup.size < 4) {
+            scanAll((luminanceThreshold + 35).coerceAtMost(240))
         }
 
         if (refine && bestAngle != 0.0 && bestGroup.isNotEmpty()) {
             for (delta in doubleArrayOf(REFINE_STEP, -REFINE_STEP)) {
                 val a = bestAngle + delta
                 if (a !in -15.0..15.0) continue
-                val (group, boxes) = scan(a)
+                // 用「胜出时」的阈值精修 —— 若回退阈值赢下了扫描，
+                // 用基础阈值精修可能检出更"大"的错误组把结果拉回坏阈值
+                val (group, boxes) = scanWith(bestThr, a)
                 if (group.size > bestGroup.size) {
                     bestAngle = a
                     bestGroup = group
@@ -115,7 +132,7 @@ object DeskewedDetection {
             angleDeg = bestAngle,
             centerX = cx,
             centerY = cy,
-            threshold = luminanceThreshold,
+            threshold = bestThr,
         )
     }
 }

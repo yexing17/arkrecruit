@@ -86,11 +86,27 @@ class AdaptiveThresholdTest {
     }
 
     @Test
-    fun `强光极限：阈值被钳制在 160 上限内`() {
-        // 接近纯白 bg 252 / chip 200（极端反光）：Otsu 裸值可能冲到 220+
+    fun `强光极限：阈值上浮后 chip 仍被检出（钳制 160 曾把此场景变成全漏检）`() {
+        // 接近纯白 bg 252 / chip 200（极端反光）：Otsu 裸值 ~226，天然正确分割点。
+        // 审查实锤：钳制上限 160 时 chip 暗像素占比精确为 0 —— 必漏检。
+        // 正确语义是「分割点落在 chip 与 bg 之间」，而不是「阈值越低越安全」。
         val c = bandCanvas(bgLum = 252, chipLum = 200)
-        val t = ChipDetector.adaptiveLuminanceThreshold(c.toSource())
-        assertTrue("阈值 $t 不超过钳制上限 160", t <= 160)
+        val src = c.toSource()
+        val t = ChipDetector.adaptiveLuminanceThreshold(src)
+        assertTrue("阈值 $t 必须 > chip 亮度 200 才能把 chip 判暗", t > 200)
+        val boxes = ChipDetector.findDarkBars(src, t)
+        assertEquals(5, ChipDetector.pickTagGroup(boxes).size)
+    }
+
+    @Test
+    fun `明亮场景 chip165 bg225 分割点上浮不丢检`() {
+        // 审查数值复现场景：台灯反光下 chip 与面板同时变亮但间隔仍 60
+        val c = bandCanvas(bgLum = 225, chipLum = 165)
+        val src = c.toSource()
+        val t = ChipDetector.adaptiveLuminanceThreshold(src)
+        assertTrue("阈值 $t 应在 chip(165) 与 bg(225) 之间", t in 166..224)
+        val boxes = ChipDetector.findDarkBars(src, t)
+        assertEquals(5, ChipDetector.pickTagGroup(boxes).size)
     }
 
     @Test

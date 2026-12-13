@@ -107,9 +107,12 @@ class ScreenshotPipeline(
                     if (whole.isEmpty()) {
                         note = attempt.failure?.let { "整屏 OCR 失败：$it" } ?: "整屏 OCR 返回空"
                     } else {
+                        // 行级最长优先扫描 —— contains 逐个判断会把「高级资深干员」
+                        // 拆出幻影「资深干员」（子串膨胀，审查确认项）
+                        val extracted = corrector.extractTagsFromWholeText(whole)
                         var added = false
-                        for (v in corrector.validTags) {
-                            if (whole.contains(v) && !tags.contains(v)) {
+                        for (v in extracted) {
+                            if (!tags.contains(v)) {
                                 tags.add(v)
                                 added = true
                             }
