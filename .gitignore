@@ -1,0 +1,28 @@
+# Android / Gradle
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.cxx/
+
+# 签名密钥绝不入库
+*.keystore
+*.jks
+signing.properties
+
+# 产物
+*.apk
+*.aab
+*.ap_
+
+# Python 工具
+__pycache__/
+*.pyc
+
+# 参考项目快照（仅开发期参考，可分仓后再删）
+# _reference/  -- 目前保留在库内方便对照，正式发布前移除
+
+# OS
+.DS_Store

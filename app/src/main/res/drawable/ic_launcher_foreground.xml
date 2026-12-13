@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 取景框四角 + 中央星星：相机 + 公招高星的意象 -->
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M28,28 L42,28 L42,33 L33,33 L33,42 L28,42 Z" />
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M80,28 L66,28 L66,33 L75,33 L75,42 L80,42 Z" />
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M28,80 L42,80 L42,75 L33,75 L33,66 L28,66 Z" />
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M80,80 L66,80 L66,75 L75,75 L75,66 L80,66 Z" />
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M54,42 L58.2,50.4 L67.5,51.4 L60.9,58 L62.7,67.2 L54,62.8 L45.3,67.2 L47.1,58 L40.5,51.4 L49.8,50.4 Z" />
+</vector>

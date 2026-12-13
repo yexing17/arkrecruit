@@ -1,0 +1,140 @@
+package com.arkrecruit.camera
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import com.arkrecruit.core.OperatorRepository
+import com.arkrecruit.core.RecruitSolver
+import com.arkrecruit.core.TagCorrector
+import java.util.Locale
+
+/**
+ * M0 的 UI 状态与求解胶水层。
+ *
+ * 故意不用 ViewModel：M0 配置变化直接重建 Activity，代价可接受；
+ * M4 打磨期再迁 ViewModel + 进程重建恢复。
+ */
+class RecruitState {
+    /** 一个推荐组合 + 展开明细 */
+    data class ComboView(
+        val summary: String,
+        val time: String,
+        val guaranteed: Int,
+        val ceiling: Int,
+        /** 星级（降序）→ 干员名列表 */
+        val members: List<Pair<Int, List<String>>>,
+        val isSeniorLock: Boolean,
+        val wastedOnLongRun: Boolean,
+        val supportMech: Boolean,
+    )
+
+    // ---- 数据层 ----
+    var solver: RecruitSolver? = null
+        private set
+    var corrector: TagCorrector = TagCorrector()
+        private set
+    val dataError = mutableStateOf<String?>(null)
+    val dataInfo = mutableStateOf("")
+
+    // ---- 识别/求解状态 ----
+    val analyzing = mutableStateOf(false)
+    val recognizedTags = mutableStateOf<List<String>>(emptyList())
+    val uncertain = mutableStateOf(false)
+    val passPath = mutableStateOf("")
+    val elapsedMs = mutableStateOf(0L)
+    val statusLine = mutableStateOf("对准公招标签，点击快门识别")
+    val topCombos = mutableStateListOf<ComboView>()
+    val noComboMessage = mutableStateOf<String?>(null)
+
+    // ---- 手动输入 ----
+    val manualSelected = mutableStateListOf<String>()
+    val manualOpen = mutableStateOf(false)
+
+    fun loadData(context: Context) {
+        try {
+            val opsText = context.assets.open("operators.json").bufferedReader().use { it.readText() }
+            val tagsText = context.assets.open("tags.json").bufferedReader().use { it.readText() }
+            val opsFile = OperatorRepository.parseOperators(opsText)
+            val tagsFile = OperatorRepository.parseTags(tagsText)
+            corrector = TagCorrector(tagsFile.validTags, tagsFile.ocrAliases)
+            solver = OperatorRepository.loadSolver(opsText, tagsFile.validTags)
+            dataInfo.value = "数据 ${opsFile.operators.size} 名干员 · ${opsFile.updatedAt.take(10)} · 简中服"
+        } catch (e: Exception) {
+            dataError.value = "干员数据加载失败：${e.message}"
+        }
+    }
+
+    /** 用给定标签集求解并刷新推荐面板。主线程调用。 */
+    fun analyze(tags: List<String>) {
+        val s = solver ?: return
+        topCombos.clear()
+        noComboMessage.value = null
+        val combos = s.analyze(tags.distinct().take(5))
+        if (combos.isEmpty()) {
+            noComboMessage.value = "这组标签没有可用组合"
+            return
+        }
+        // 排序参考口径：6★>5★>4★>支援机械>3★，取前 3 展示
+        for (c in combos.take(3)) {
+            topCombos.add(
+                ComboView(
+                    summary = s.summaryLine(c),
+                    time = c.minTime,
+                    guaranteed = c.guaranteed,
+                    ceiling = c.ceiling,
+                    members = c.byRarity.entries
+                        .sortedByDescending { it.key }
+                        .map { it.key to it.value },
+                    isSeniorLock = c.tags.contains("资深干员") || c.tags.contains("高级资深干员"),
+                    wastedOnLongRun = c.wastedOnLongRun,
+                    supportMech = c.supportMech,
+                )
+            )
+        }
+    }
+
+    /** 识别结果（已排序去重的标签）进入面板 */
+    fun onRecognized(tags: List<String>, uncertain: Boolean, passPath: String, elapsedMs: Long) {
+        recognizedTags.value = tags
+        this.uncertain.value = uncertain
+        this.passPath.value = passPath
+        this.elapsedMs.value = elapsedMs
+        analyzing.value = false
+        if (tags.isEmpty()) {
+            statusLine.value = "没认出任何标签 —— 靠近一点、避免反光，或改用手动输入"
+            topCombos.clear()
+            return
+        }
+        statusLine.value = if (uncertain) {
+            "识别到 ${tags.size}/5 个标签，请核对（识别可能不完整）"
+        } else {
+            "识别到 5 个标签"
+        }
+        analyze(tags)
+    }
+
+    fun onManualToggle(tag: String) {
+        if (manualSelected.contains(tag)) {
+            manualSelected.remove(tag)
+        } else {
+            if (manualSelected.size >= 5) return  // 公招一次最多 5 个
+            manualSelected.add(tag)
+        }
+    }
+
+    fun applyManual() {
+        val tags = manualSelected.toList()
+        manualOpen.value = false
+        recognizedTags.value = tags
+        uncertain.value = false
+        passPath.value = "manual"
+        statusLine.value = "手动输入 ${tags.size} 个标签"
+        analyze(tags)
+    }
+
+    fun starOf(rarity: Int): String =
+        if (rarity in 1..6) RecruitSolver.STAR[rarity] else "$rarity★"
+
+    fun formatElapsed(): String =
+        String.format(Locale.ROOT, "%.1fs", elapsedMs.value / 1000.0)
+}

@@ -1,0 +1,234 @@
+package com.arkrecruit.core
+
+/**
+ * OCR 文本 → 合法公招标签 的纠错器。
+ *
+ * 移植自 TttMc/arknights-recruit-helper 的 TagFinder 文本纠错部分，
+ * 全部规则与阈值逐条对齐。核心原则：**宁可少认，不能认错** ——
+ * 认不出返回 null 让用户手动修正，绝不能猜出一个导致错误星级结论的标签。
+ *
+ * 规则流水线（顺序敏感，不能换）：
+ *   ⓪ 易混别名表直查（相机 OCR 高频错字）
+ *   ① 完全相等
+ *   ② 等长 + 编辑距离 ≤1（必须先于 contains，否则「支援机槭」被「支援」吃掉）
+ *   ③ 整串包含候选标签，取最长（「位移干员」→「位移」；
+ *      「费用回复治疗」必须命中 4 字的「费用回复」而不是先撞见「治疗」）
+ *   ④ 候选标签包含整串 —— 必须唯一命中，否则放弃
+ *      （「干员」「资深」这类残片会被放大成「高级资深干员」→ 凭空给出 6★ 结论）
+ *   ⑤ 编辑距离 ≤1 的近似匹配（长度差 ≤1）
+ *   ⑥ 有序子序列，必须唯一命中（专治 4 字标签被抽掉中间一字：「费回」「用复」）
+ *   ⑦ 字符重合度 jaccard − 长度差惩罚 ≥ 0.55 兜底
+ */
+class TagCorrector(
+    val validTags: List<String> = DEFAULT_VALID_TAGS,
+    aliases: Map<String, List<String>> = emptyMap(),
+) {
+    /** 错字形态 → 合法标签。数据方向与 tags.json 相反（那里是 标签 → [错字]），这里反转索引 */
+    private val aliasToTag: Map<String, String> = buildMap {
+        for ((tag, forms) in aliases) {
+            for (f in forms) put(f, tag)
+        }
+    }
+
+    /**
+     * 多行 OCR 文本的入口：按行分段，逐段单段匹配，取第一个能对上的段。
+     *
+     * 为什么按行分段：如果先把 '\n' 抹掉，「近战」+「位移」两行会拼成
+     * 「近战位移」，规则③ 的 contains 就会产出假阳性「近战位」。
+     */
+    fun normalize(raw: String?): String? {
+        if (raw == null) return null
+        val lines = raw.split(Regex("[\\r\\n]+"))
+        // 注意判据与参考实现（Java trim().length()>0）严格对齐：
+        // Java trim 只剥除 codepoint ≤ U+0020 的字符，所以「非空行」=
+        // 存在至少一个 codepoint > 0x20 的字符。不能用 Kotlin isNotBlank() ——
+        // 它把 U+3000（表意空格，中文 OCR 真实会输出的字符）当空白，
+        // 却不算 U+000E 等控制字符，计数翻转会让两版走上不同路径。
+        val nonEmpty = lines.count { ln -> ln.any { it.code > 0x20 } }
+        if (nonEmpty <= 1) return normalizeOne(raw)
+        for (ln in lines) {
+            val hit = normalizeOne(ln)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    /** 单段（不含换行）的规整 + 纠错 */
+    fun normalizeOne(raw: String?): String? {
+        if (raw == null) return null
+        val t = raw
+            .replace(Regex("[\\s ]"), "")
+            .replace("（", "").replace("）", "")
+            .replace("(", "").replace(")", "")
+        if (t.isEmpty()) return null
+
+        // ⓪ 别名表（实测高频错字，权重高于一切启发式）
+        aliasToTag[t]?.let { return it }
+
+        // ① 完全相等
+        for (v in validTags) if (t == v) return v
+
+        // ② 等长 + 编辑距离 ≤1
+        var bestSame: String? = null
+        var bestSameDist = 99
+        for (v in validTags) {
+            if (v.length != t.length) continue
+            val d = editDistance(t, v)
+            if (d < bestSameDist) { bestSameDist = d; bestSame = v }
+        }
+        if (bestSameDist <= 1 && bestSame != null) return bestSame
+
+        // ③ 整串包含候选标签，取最长命中
+        var longest: String? = null
+        for (v in validTags) {
+            if (t.length > v.length && t.contains(v)) {
+                if (longest == null || v.length > longest.length) longest = v
+            }
+        }
+        if (longest != null) return longest
+
+        // ④ 候选标签包含整串（OCR 只认出了标签的一部分，如「费用回」）—— 唯一命中才接受
+        var longest2: String? = null
+        var hit2 = 0
+        for (v in validTags) {
+            if (t.length >= 2 && t.length < v.length && v.contains(t)) {
+                hit2++
+                if (longest2 == null || v.length > longest2.length) longest2 = v
+            }
+        }
+        if (hit2 == 1) return longest2
+
+        // ⑤ 编辑距离 ≤1 的近似匹配
+        var bestEdit: String? = null
+        var bestDist = 99
+        for (v in validTags) {
+            if (kotlin.math.abs(t.length - v.length) > 1) continue
+            val d = editDistance(t, v)
+            if (d < bestDist) { bestDist = d; bestEdit = v }
+        }
+        if (bestDist <= 1 && bestEdit != null) return bestEdit
+
+        // ⑥ 有序子序列 —— 唯一命中才接受
+        if (t.length >= 2) {
+            var bestSub: String? = null
+            var hitSub = 0
+            for (v in validTags) {
+                if (v.length < 3) continue
+                if (v.length <= t.length) continue
+                if (isSubsequence(t, v)) {
+                    hitSub++
+                    if (bestSub == null || v.length > bestSub.length) bestSub = v
+                }
+            }
+            if (hitSub == 1) return bestSub
+        }
+
+        // ⑦ 兜底：字符重合度
+        var best: String? = null
+        var bestScore = 0.0
+        for (v in validTags) {
+            val s = jaccard(t, v) - kotlin.math.abs(t.length - v.length) * 0.04
+            if (s > bestScore) { bestScore = s; best = v }
+        }
+        return if (bestScore >= 0.55) best else null
+    }
+
+    /**
+     * 原始 OCR 文本（清理空白与括号后）是否**恰好等于**某个合法标签。
+     *
+     * 用来区分「真读到了完整标签」和「靠纠错规则猜出来的」：
+     * 前者可以直接采信并停止重试，后者应该继续尝试更大倍率（4 字标签尤其如此）。
+     */
+    fun isExactTag(raw: String?): Boolean {
+        if (raw == null) return false
+        val t = raw
+            .replace(Regex("[\\s ]"), "")
+            .replace("（", "").replace("）", "")
+            .replace("(", "").replace(")", "")
+        if (t.isEmpty()) return false
+        return validTags.any { it == t }
+    }
+
+    /**
+     * 给一段 OCR 原始文本，列出所有「它可能是哪个合法标签」的候选，按相似度从高到低。
+     *
+     * 严格限定候选范围，只接受三种**强相关**：
+     *   1. 完全相等；
+     *   2. 原文是某个合法标签的**真前缀**（「辅助」→「辅助干员」、「费用回」→「费用回复」）；
+     *   3. 与某个合法标签等长且编辑距离 ≤1。
+     * 更早的版本把子序列/编辑距离 ≤2 都算进来，残片「辅助」能匹配出一大堆无关标签，
+     * 全局分配取次优时就编出了假标签 —— 那比认不出严重得多。
+     */
+    fun plausibleTags(raw: String?): List<String> {
+        if (raw == null) return emptyList()
+        val t = raw
+            .replace(Regex("[\\s ]"), "")
+            .replace("（", "").replace("）", "")
+            .replace("(", "").replace(")", "")
+        if (t.length < 2) return emptyList()
+
+        val pool = ArrayList<String>()
+        for (v in validTags) {
+            when {
+                t == v -> pool.add(v)
+                v.length > t.length && v.startsWith(t) -> pool.add(v)
+                v.length == t.length && editDistance(t, v) <= 1 -> pool.add(v)
+            }
+        }
+        // 按「候选长度升序」（越短越保守）+ 字典序，保证结果确定
+        return pool.sortedWith(compareBy({ it.length }, { it }))
+    }
+
+    companion object {
+        /** 与参考项目 TagFinder.VALID 一致（简中服 29 个合法标签） */
+        val DEFAULT_VALID_TAGS: List<String> = listOf(
+            // 职业（8）
+            "近卫干员", "狙击干员", "重装干员", "医疗干员", "辅助干员",
+            "术师干员", "特种干员", "先锋干员",
+            // 部署位置（2）
+            "近战位", "远程位",
+            // 特性标签（16）
+            "控场", "爆发", "治疗", "支援", "费用回复", "输出", "生存",
+            "群攻", "防护", "减速", "削弱", "快速复活", "位移", "召唤",
+            "支援机械", "元素",
+            // 干员资历（3）
+            "新手", "资深干员", "高级资深干员",
+        )
+
+        /** a 是否为 b 的有序子序列（允许跳过中间字符） */
+        fun isSubsequence(a: String, b: String): Boolean {
+            var i = 0
+            var j = 0
+            while (j < b.length && i < a.length) {
+                if (b[j] == a[i]) i++
+                j++
+            }
+            return i == a.length
+        }
+
+        /** 编辑距离（Levenshtein），用于纠正 OCR 的单字误识 */
+        fun editDistance(a: String, b: String): Int {
+            val n = a.length
+            val m = b.length
+            var prev = IntArray(m + 1) { it }
+            var cur = IntArray(m + 1)
+            for (i in 1..n) {
+                cur[0] = i
+                for (j in 1..m) {
+                    val sub = prev[j - 1] + (if (a[i - 1] == b[j - 1]) 0 else 1)
+                    cur[j] = minOf(minOf(prev[j] + 1, cur[j - 1] + 1), sub)
+                }
+                val tmp = prev; prev = cur; cur = tmp
+            }
+            return prev[m]
+        }
+
+        fun jaccard(a: String, b: String): Double {
+            val sa = a.toSet()
+            val sb = b.toSet()
+            val inter = sa.count { it in sb }
+            val uni = sa.size + sb.size - inter
+            return if (uni == 0) 0.0 else inter.toDouble() / uni
+        }
+    }
+}

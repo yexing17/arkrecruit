@@ -1,0 +1,160 @@
+package com.arkrecruit.camera
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * 手动输入界面：29 个合法标签按类别分组点选，最多 5 个。
+ * 这是识别失败时的兜底路径，也是 M1 求解器的测试入口。
+ */
+@Composable
+fun ManualInputScreen(
+    state: RecruitState,
+    onBack: () -> Unit,
+) {
+    val groups = listOf(
+        "资历" to listOf("新手", "资深干员", "高级资深干员"),
+        "职业" to listOf("近卫干员", "狙击干员", "重装干员", "医疗干员", "辅助干员", "术师干员", "特种干员", "先锋干员"),
+        "位置" to listOf("近战位", "远程位"),
+        "特性" to listOf("控场", "爆发", "治疗", "支援", "费用回复", "输出", "生存", "群攻", "防护", "减速", "削弱", "快速复活", "位移", "召唤", "支援机械", "元素"),
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RecruitColors.Bg)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) {
+                Text("← 返回", color = RecruitColors.TextDim)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                "已选 ${state.manualSelected.size}/5",
+                color = RecruitColors.TextDim,
+                fontSize = 13.sp,
+            )
+        }
+
+        // 已选标签
+        if (state.manualSelected.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(vertical = 8.dp),
+            ) {
+                state.manualSelected.forEach { tag ->
+                    Box(
+                        modifier = Modifier
+                            .background(RecruitColors.Amber.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                            .border(1.dp, RecruitColors.Amber, RoundedCornerShape(4.dp))
+                            .clickable { state.onManualToggle(tag) }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(tag, color = RecruitColors.Amber, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+
+        groups.forEach { (title, tags) ->
+            Text(
+                title,
+                color = RecruitColors.TextDim,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+            )
+            // 简单流式布局：按行排列，超出自动换行用 FlowRow 之前先手写分行
+            TagFlowRows(tags = tags, selected = state.manualSelected, onToggle = state::onManualToggle)
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Button(
+            onClick = { state.applyManual() },
+            enabled = state.manualSelected.isNotEmpty(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RecruitColors.Amber,
+                disabledContainerColor = RecruitColors.Border,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                "计算推荐（${state.manualSelected.size} 个标签）",
+                color = RecruitColors.Bg,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** 简易流式标签布局：按宽度估算换行，避免依赖 FlowRow 实验 API */
+@Composable
+private fun TagFlowRows(
+    tags: List<String>,
+    selected: List<String>,
+    onToggle: (String) -> Unit,
+) {
+    // 每个 chip 宽度估算：字符数 * 15sp + padding，一行按 5 个 2~4 字标签粗排。
+    // 用 chunked 分行在视觉上足够整齐，M4 再换 FlowLayout。
+    val rows = tags.chunked(4)
+    rows.forEach { row ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(vertical = 3.dp),
+        ) {
+            row.forEach { tag ->
+                val isSel = selected.contains(tag)
+                val enabled = isSel || selected.size < 5
+                Box(
+                    modifier = Modifier
+                        .background(
+                            if (isSel) RecruitColors.Amber.copy(alpha = 0.2f) else RecruitColors.PanelRaised,
+                            RoundedCornerShape(4.dp),
+                        )
+                        .border(
+                            1.dp,
+                            if (isSel) RecruitColors.Amber else RecruitColors.Border,
+                            RoundedCornerShape(4.dp),
+                        )
+                        .clickable(enabled = enabled) { onToggle(tag) }
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        tag,
+                        color = when {
+                            isSel -> RecruitColors.Amber
+                            enabled -> RecruitColors.TextMain
+                            else -> RecruitColors.TextDim.copy(alpha = 0.4f)
+                        },
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+    }
+}

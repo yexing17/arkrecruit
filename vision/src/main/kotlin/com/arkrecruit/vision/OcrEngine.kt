@@ -1,0 +1,142 @@
+package com.arkrecruit.vision
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.Closeable
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+/**
+ * ML Kit 中文 OCR 封装。
+ *
+ * 关键点（继承参考项目 TagFinder 用崩溃换来的教训）：
+ *  1. bundled 中文模型（text-recognition-chinese），完全离线，不需要 Google 服务框架；
+ *  2. 识别回调显式用直接执行的 executor，不依赖主线程 Looper —— 主线程卡住时
+ *     回调不会推迟，后台调用方不会白等；
+ *  3. await 结束（成功或失败）之前绝不 recycle Bitmap —— 超时只代表「不等了」，
+ *     ML Kit 仍可能在 native 层读这块内存，recycle 会 SIGSEGV。
+ *     用 suspend 协程封装后，只有 process 回调回来函数才返回，调用方之后回收是安全的；
+ *  4. 文本行之间用 '\n' 分隔 —— 相邻两行直接拼接会把「近战」「位移」合成
+ *     「近战位移」，下游 contains 出假阳性「近战位」。
+ */
+class OcrEngine : Closeable {
+
+    /** 一行识别文本及其在源图中的位置 */
+    data class OcrLine(
+        val text: String,
+        /** 在传入 Bitmap 坐标系下的包围盒；ML Kit 偶发不给框时为 null */
+        val box: Rect?,
+    )
+
+    data class OcrOutput(
+        val lines: List<OcrLine>,
+        /** 全部行用 '\n' 拼接的文本（保持行分隔，防跨行拼接假阳性） */
+        val joinedText: String,
+    )
+
+    private val recognizer = TextRecognition.getClient(
+        ChineseTextRecognizerOptions.Builder().build()
+    )
+
+    /**
+     * 对整图做 OCR。挂起直到 ML Kit 回调结束 —— 返回后传入的 bitmap 才可安全回收。
+     */
+    suspend fun recognize(bitmap: Bitmap, rotationDegrees: Int = 0): OcrOutput {
+        val image = InputImage.fromBitmap(bitmap, rotationDegrees)
+        val result = suspendCancellableCoroutine<Text> { cont ->
+            recognizer.process(image)
+                .addOnSuccessListener(DIRECT_EXECUTOR) { cont.resume(it) }
+                .addOnFailureListener(DIRECT_EXECUTOR) { cont.resumeWithException(it) }
+        }
+        return extract(result)
+    }
+
+    /** 从 ML Kit 结果中提取行，行间以 '\n' 分隔 */
+    private fun extract(result: Text): OcrOutput {
+        val lines = ArrayList<OcrLine>()
+        val sb = StringBuilder()
+        for (block in result.textBlocks) {
+            if (sb.isNotEmpty()) sb.append('\n')
+            for (line in block.lines) {
+                if (sb.isNotEmpty() && sb.last() != '\n') sb.append('\n')
+                sb.append(line.text)
+                val box = line.boundingBox?.let { Rect(it) }
+                lines.add(OcrLine(line.text, box))
+            }
+        }
+        return OcrOutput(lines, sb.toString())
+    }
+
+    override fun close() {
+        recognizer.close()
+    }
+
+    companion object {
+        /** 直接在当前线程（ML Kit 的回调线程）执行，不绕主线程 */
+        private val DIRECT_EXECUTOR = java.util.concurrent.Executor { it.run() }
+
+        /**
+         * 「深底白字 → 黑字白底」反色增强。
+         *
+         * 公招标签是「深灰底 + 白字」，ML Kit 对这类低对比小字的识别率明显
+         * 低于「白底黑字」。做三件事：转灰度、对比度拉伸、反色。
+         * 批量 getPixels/setPixels，不逐像素 getPixel（慢 100 倍）。
+         */
+        fun enhanceForOcr(src: Bitmap): Bitmap {
+            val w = src.width
+            val h = src.height
+            val px = IntArray(w * h)
+            src.getPixels(px, 0, w, 0, 0, w, h)
+
+            // 第一遍：灰度 + 直方图极值
+            var minL = 255
+            var maxL = 0
+            val lum = IntArray(px.size)
+            for (i in px.indices) {
+                val p = px[i]
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                val l = (r * 299 + g * 587 + b * 114) / 1000
+                lum[i] = l
+                if (l < minL) minL = l
+                if (l > maxL) maxL = l
+            }
+            // 对比度拉伸到 [0,255] 后反色
+            val span = maxOf(1, maxL - minL)
+            for (i in px.indices) {
+                var v = (lum[i] - minL) * 255 / span
+                v = v.coerceIn(0, 255)
+                v = 255 - v
+                px[i] = 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v
+            }
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            out.setPixels(px, 0, w, 0, 0, w, h)
+            return out
+        }
+
+        /** 等比缩放（filter=true），scale==1f 时直接返回原图 */
+        fun scaled(src: Bitmap, scale: Float): Bitmap {
+            if (scale == 1f) return src
+            return Bitmap.createScaledBitmap(
+                src,
+                maxOf(1, (src.width * scale).toInt()),
+                maxOf(1, (src.height * scale).toInt()),
+                true,
+            )
+        }
+
+        /** 限制最长边，返回（可能缩小的）位图；未缩放时返回原图本身 */
+        fun downscaleToMaxDimension(src: Bitmap, maxDim: Int): Bitmap {
+            val longest = maxOf(src.width, src.height)
+            if (longest <= maxDim) return src
+            val scale = maxDim.toFloat() / longest
+            return scaled(src, scale)
+        }
+    }
+}
