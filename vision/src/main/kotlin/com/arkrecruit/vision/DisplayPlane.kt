@@ -89,7 +89,9 @@ class DisplayPlane private constructor(
                     if (len <= 0) break
                     dup.position(pos)
                     dup.get(rowBuf, 0, len)
-                    // len 之后欠缺的按 0 处理（理论上末行才可能截断）
+                    // len 之后真补 0（rowBuf 跨行复用，不清零会残留上一行数据 —
+                    // 验证 workflow 确认项；合法帧不可达此分支，防御性处理）
+                    if (len < width) java.util.Arrays.fill(rowBuf, len, width, 0.toByte())
                 } else {
                     val base = sy * rowStride
                     for (sx in 0 until width) {

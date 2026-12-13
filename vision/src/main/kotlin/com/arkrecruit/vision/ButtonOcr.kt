@@ -57,13 +57,16 @@ class ButtonOcr(
 
     companion object {
         /**
-         * 单档 OCR 限时。正常 0.5~1.5 秒即返回。
-         * 审查确认修复：参考实现的 6s 在多 chip 共享单调预算的结构下，
-         * 一次 wedged 推理可独吞整个 6s 轮预算（其余 4 槽当轮全灭）；
-         * wedged 识别器通常持续 wedge，放大成整个投票预算颗粒无收。
-         * 3s ≈ 正常上界的两倍，对真慢推理宽容、对 wedge 止损。
+         * 单档 OCR 限时（参考 SLOT_TIMEOUT_MS）。正常 0.5~1.5 秒即返回，6 秒已是异常。
+         *
+         * 为什么不是 3s（验证 workflow 字节码实证后回退）：ML Kit 文本识别的
+         * 任务队列是进程级共享且严格串行 —— 一次 wedged 推理占满队列的全部
+         * 自然时长，后续 chip 的推理全在排队，等待方的超时阈值改变不了止损
+         * （超时被丢弃的推理照样占着 native 队列）。3s 对 wedge 无济于事，
+         * 却会误杀慢设备上 3~6s 的正常推理（低端机首次冷推理带模型解压
+         * 完全可能落进此区间）—— 净退化。
          */
-        const val SLOT_TIMEOUT_MS = 3_000L
+        const val SLOT_TIMEOUT_MS = 6_000L
     }
 
     /**
@@ -102,8 +105,11 @@ class ButtonOcr(
             val raw = attempt.text ?: continue
             if (firstRaw == null) firstRaw = raw
 
-            val exact = corrector.isExactTag(raw)
             val tag = corrector.normalize(raw)
+            // 精确信用必须落在 normalize 命中的同一个标签上（审查确认修复）：
+            // isExactTag 是「任意一行精确」，多行 OCR 时精确行和命中行可以不是
+            // 同一行 —— 纠错产物会白得精确信用，真精确标签反而进不了候选。
+            val exact = tag != null && corrector.hasExactLine(raw, tag)
             if (tag != null) {
                 if (exact) {
                     // 精确命中的候选必须排到最前 ——
@@ -117,8 +123,12 @@ class ButtonOcr(
                 }
             }
 
-            // 只有真读到完整标签才停止重试；纠错猜出的继续试更大倍率
-            if (exact) return finish()
+            // 只有真读到完整标签才停止重试；纠错猜出的继续试更大倍率。
+            // 例外（审查确认修复）：短歧义标签（支援⊂支援机械、资深干员⊂高级资深干员）
+            // 的 exact 可能是长标签右半被吃掉的残骸 —— exact 短路会把跨轮高度
+            // 相关的误读强化成高置信错误共识。继续扫剩余倍率：真身是长标签时
+            // 更大倍率有机会全长读出并抢占首位（exact 命中也排最前）。
+            if (exact && tag !in corrector.ambiguousShortTags) return finish()
         }
         if (!out.isEmpty()) return finish()
 
@@ -133,7 +143,7 @@ class ButtonOcr(
             if (firstRaw == null) firstRaw = raw
             val tag = corrector.normalize(raw)
             if (tag != null) {
-                if (corrector.isExactTag(raw)) {
+                if (corrector.hasExactLine(raw, tag) && tag !in corrector.ambiguousShortTags) {
                     out.remove(tag)
                     out.add(0, tag)
                     exactHit = true

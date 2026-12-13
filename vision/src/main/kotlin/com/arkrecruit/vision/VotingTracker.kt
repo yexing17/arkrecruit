@@ -87,33 +87,43 @@ class VotingTracker {
                 if (e.votes >= 2) pairs.add(s to tag)
             }
         }
-        // 证据真平局封锁（宁缺毋滥）：同一标签被多个槽位以**完全相同的**
-        // (票数, 精确数) 证据主张时，归属真正不明 —— 该标签本轮谁都拿不到，
-        // 槽位回填各自的次优候选。只差一票/一次精确命中的不算平局，
-        // 由更强证据方胜出（审查确认修复：旧实现只比票数且并列即双丢，
-        // 被噪声占位的正确标签在 lockstep 投票下永远无法翻身）。
-        val blocked = HashSet<String>()
-        val byTag = pairs.groupBy { it.second }
-        for ((tag, ps) in byTag) {
-            if (ps.size < 2) continue
-            val strengths = ps.map { votes[it.first]!![tag]!! }
-            val maxV = strengths.maxOf { it.votes }
-            val maxE = strengths.filter { it.votes == maxV }.maxOf { it.exacts }
-            val topCount = strengths.count { it.votes == maxV && it.exacts == maxE }
-            if (topCount >= 2) blocked.add(tag)
-        }
+        fun ev(slot: Int, tag: String) = votes[slot]!![tag]!!
 
-        val strength = compareByDescending<Pair<Int, String>> { votes[it.first]!![it.second]!!.votes }
-            .thenByDescending { votes[it.first]!![it.second]!!.exacts }
+        // 竞争度（审查确认修复）：同一标签的主张槽位数。
+        // 强度相同时优先「无竞争」的候选 —— 旧实现用标签 Unicode 码点破平局，
+        // 同样的证据分布仅因标签名码点次序不同，共识覆盖在 1/3 与 2/3 间摆动：
+        // 槽位把有竞争的标签抢走后，竞争链另一端的槽位空手，
+        // 而选择无竞争标签既不违反互斥又能解释全部证据。
+        val claimantCount = pairs.groupingBy { it.second }.eachCount()
+
+        val strength = compareByDescending<Pair<Int, String>> { ev(it.first, it.second).votes }
+            .thenByDescending { ev(it.first, it.second).exacts }
+            .thenBy { claimantCount[it.second] ?: 0 }
             .thenBy { it.first }
             .thenBy { it.second }
         val ordered = pairs.sortedWith(strength)
 
         val out = HashMap<Int, String>()
         val claimed = HashSet<String>()
+        val blocked = HashSet<String>()
         for ((slot, tag) in ordered) {
             if (slot in out) continue
             if (tag in claimed || tag in blocked) continue
+            // 动态归属仲裁（审查确认修复：静态封锁株连）。
+            // 旧实现指派前一次性算封锁集：平局方已被更强证据指派到他处后，
+            // 其主张仍参与平局构成 —— 归属明明已经明确的标签被永久拒发。
+            // 正确语义：处理到本候选对时标签仍无主，则严格更强的主张者
+            // 必然已经拿过它（排序保证）；剩余主张者里若还有与本品证据
+            // **完全相同**（票数+精确数）的，归属才真正不明 → 本轮封锁。
+            val e = ev(slot, tag)
+            val tied = pairs.any { (s2, t2) ->
+                t2 == tag && s2 != slot && s2 !in out &&
+                    ev(s2, tag).votes == e.votes && ev(s2, tag).exacts == e.exacts
+            }
+            if (tied) {
+                blocked.add(tag)
+                continue
+            }
             out[slot] = tag
             claimed.add(tag)
         }

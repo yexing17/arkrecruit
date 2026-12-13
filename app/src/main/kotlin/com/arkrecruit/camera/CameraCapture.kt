@@ -39,7 +39,29 @@ object CameraCapture {
                         onError("照片解码失败")
                         return
                     }
-                    val rotated = rotate(bitmap, image.imageInfo.rotationDegrees)
+                    var rotated = rotate(bitmap, image.imageInfo.rotationDegrees)
+                    // ViewPort 裁切应用（验证 workflow 确认项）：内存版 takePicture
+                    // 不做像素裁切，cropRect 只是元数据 —— 预览显示裁切后画面而
+                    // 照片是全幅，取景框契约（所见即所得）被打破。手动按 cropRect
+                    // 裁切对齐：cropRect 是传感器坐标，先映射到旋转后的显示坐标。
+                    val cropD = com.arkrecruit.vision.LiveRecruitAnalyzer.cropInDisplay(
+                        image.cropRect, image.width, image.height, image.imageInfo.rotationDegrees,
+                    )
+                    val isFullFrame = cropD.left <= 0 && cropD.top <= 0 &&
+                        cropD.right >= rotated.width && cropD.bottom >= rotated.height
+                    if (!isFullFrame) {
+                        val l = cropD.left.coerceIn(0, rotated.width)
+                        val t = cropD.top.coerceIn(0, rotated.height)
+                        val r = cropD.right.coerceIn(0, rotated.width)
+                        val b = cropD.bottom.coerceIn(0, rotated.height)
+                        if (r - l > 100 && b - t > 100 && (r - l < rotated.width || b - t < rotated.height)) {
+                            val cropped = Bitmap.createBitmap(rotated, l, t, r - l, b - t)
+                            if (cropped !== rotated) {
+                                rotated.recycle()
+                                rotated = cropped
+                            }
+                        }
+                    }
                     onBitmap(rotated)
                 } catch (t: Throwable) {
                     // OOM 是 Error 不是 Exception —— 大照片解码/旋转分配失败也必须降级为提示而非闪退

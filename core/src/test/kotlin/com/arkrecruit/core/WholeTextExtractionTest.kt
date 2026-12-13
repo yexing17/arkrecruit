@@ -115,3 +115,32 @@ class CorrectorReorderRegressionTest {
         assertTrue(corrector.isExactTag("近战\n位移")) // 第二行「位移」是合法标签
     }
 }
+
+/** exact 信用归因与歧义短标签（验证 workflow 确认项的回归测试） */
+class ExactCreditTest {
+
+    private val corrector = TagCorrector()
+
+    @Test
+    fun `hasExactLine 只认同一标签的独立行`() {
+        // 多行错位：第二行精确「远程位」，但「近战位」不是任何一行 —— 不得记精确信用
+        assertFalse(corrector.hasExactLine("近战\n远程位", "近战位"))
+        assertTrue(corrector.hasExactLine("近战\n远程位", "远程位"))
+    }
+
+    @Test
+    fun `hasExactLine 单行与空白括号清理`() {
+        assertTrue(corrector.hasExactLine(" 近战位 ", "近战位"))
+        assertTrue(corrector.hasExactLine("（位移）", "位移"))
+        assertFalse(corrector.hasExactLine("近战位移", "近战位")) // 粘连不算
+    }
+
+    @Test
+    fun `歧义短标签集正确识别前缀关系`() {
+        assertTrue("支援" in corrector.ambiguousShortTags)
+        assertTrue("资深干员" in corrector.ambiguousShortTags)
+        // 反例：治疗/减速/输出不是任何长标签的前缀
+        assertFalse("治疗" in corrector.ambiguousShortTags)
+        assertFalse("高级资深干员" in corrector.ambiguousShortTags) // 最长，无更长母串
+    }
+}

@@ -37,8 +37,8 @@ class LiveRecruitAnalyzer(
     private val engine: OcrEngine,
     private val scope: CoroutineScope,
     private val onOverlay: (quads: List<FloatArray>, locked: Boolean) -> Unit,
-    private val onProgress: (done: Int, total: Int) -> Unit,
-    private val onResult: (tags: List<String>, uncertain: Boolean, passPath: String) -> Unit,
+    private val onProgress: (gen: Int, done: Int, total: Int) -> Unit,
+    private val onResult: (gen: Int, tags: List<String>, uncertain: Boolean, passPath: String) -> Unit,
 ) : ImageAnalysis.Analyzer {
 
     private enum class Phase { SCANNING, VOTING, DONE }
@@ -74,6 +74,9 @@ class LiveRecruitAnalyzer(
     @Volatile
     private var votingDeadlineMs = 0L
 
+    /** 当前代际（UI 侧丢弃 reset 后落地的陈旧回调用） */
+    fun currentGeneration(): Int = generation
+
     /** 重置回扫描状态（用户手动「重新识别」或场景变化后调用） */
     fun reset() {
         synchronized(stateLock) {
@@ -93,6 +96,20 @@ class LiveRecruitAnalyzer(
     private var doneEmptyStreak = 0
 
     override fun analyze(image: ImageProxy) {
+        try {
+            analyzeInternal(image)
+        } catch (t: Throwable) {
+            // Error（如 OOM）也必须落在这里：CameraX 1.7.0 的异常表只捕 Exception，
+            // 而 KEEP_ONLY_LATEST 的缓存帧代理靠 close 监听器驱动后续帧 ——
+            // 任何一次穿透都是整条分析管道永久停摆（验证 workflow 字节码实证）。
+            DebugLog.log("live", "analyze crashed: ${t.javaClass.simpleName}: ${DebugLog.truncate(t.message ?: "")}")
+        } finally {
+            // 幂等 backstop：正常路径在内层已 close，重复 close 的异常被吞掉
+            try { image.close() } catch (_: Throwable) {}
+        }
+    }
+
+    private fun analyzeInternal(image: ImageProxy) {
         if (phase == Phase.DONE) {
             // 出结果后不废帧：低频几何监视，场景换了（用户招完/移开）自动回到扫描。
             // 没有这条，用户必须发现「识别停了」再手动点重新识别 —— 体验断裂。
@@ -114,11 +131,10 @@ class LiveRecruitAnalyzer(
                         DebugLog.log("live", "scene changed, auto reset")
                         reset()
                         onOverlay(emptyList(), false)
-                        onProgress(-1, 5)
+                        onProgress(generation, -1, 5)
                     }
                 }
             }
-            image.close()
             return
         }
         val display = DisplayPlane.from(image)
@@ -142,14 +158,21 @@ class LiveRecruitAnalyzer(
             )
         }
 
-        // ② overlay 反馈（检测坐标 → 归一化四边形，UI 层绘制）
-        val fw = display.width.toFloat()
-        val fh = display.height.toFloat()
+        // ② overlay 反馈（检测坐标 → 归一化四边形，UI 层绘制）。
+        // 归一化参照系是 cropRect 而不是全帧（验证 workflow 确认项）：
+        // ViewPort 生效后 PreviewView 只显示 cropRect 区域，而 ImageAnalysis
+        // 交付未裁切全 buffer —— 按全帧归一化会让框偏移回修复前的量级。
+        // cropRect 为全帧时（无 ViewPort 的 fallback 绑定）退化为原行为。
+        val cropD = cropInDisplay(image.cropRect, image.width, image.height, image.imageInfo.rotationDegrees)
+        val fw = cropD.width().toFloat()
+        val fh = cropD.height().toFloat()
+        val ox = cropD.left.toFloat()
+        val oy = cropD.top.toFloat()
         val quads = det.group.map { r ->
             val q = det.quadInSource(r)
             for (i in 0 until 4) {
-                q[i * 2] /= fw
-                q[i * 2 + 1] /= fh
+                q[i * 2] = (q[i * 2] - ox) / fw
+                q[i * 2 + 1] = (q[i * 2 + 1] - oy) / fh
             }
             q
         }
@@ -186,7 +209,6 @@ class LiveRecruitAnalyzer(
             }
             val rotationDeg = image.imageInfo.rotationDegrees
             val detCopy = det
-            image.close()
             if (snapshot != null) {
                 val genSnapshot: Int
                 val skipSlots: Set<Int>
@@ -227,8 +249,6 @@ class LiveRecruitAnalyzer(
                     snapshot.recycle()
                 }
             }
-        } else {
-            image.close()
         }
     }
 
@@ -242,16 +262,18 @@ class LiveRecruitAnalyzer(
         if (android.os.SystemClock.elapsedRealtime() < votingDeadlineMs) return
         val tags: List<String>
         val rounds: Int
+        val gen: Int
         synchronized(stateLock) {
             if (phase != Phase.VOTING) return
             val slots = anchors?.indices ?: (0 until 5)
             val consensus = voting.consensus(slots)
             tags = consensus.toSortedMap().values.toList()
             rounds = voting.rounds
+            gen = generation
             phase = Phase.DONE
         }
         DebugLog.log("live", "voting budget exhausted, partial=${tags.size} r$rounds")
-        onResult(tags, true, "live-timeout-r$rounds")
+        onResult(gen, tags, true, "live-timeout-r$rounds")
     }
 
     /** 一轮 OCR：旋转对齐 → 逐 chip 单尺度识别 → 投票 → 共识评估 */
@@ -304,6 +326,14 @@ class LiveRecruitAnalyzer(
             }
             // (anchorSlot, rect) 工作清单；锚定失败的 chip 本轮不投票（宁可少认）
             val work = ArrayList<Pair<Int, ChipDetector.IntRect>>()
+            // 本轮匹配成功的槽位 → 检出中心（用于锚点漂移跟踪，验证 workflow 确认项：
+            // 冻结在首轮的锚点在手持呼吸漂移 20~80px/s 下数轮即全员失配、投票停滞）
+            val anchorMoves = HashMap<Int, Pair<Float, Float>>()
+            // 冻结槽位复验队列（验证 workflow 确认项：完全跳过使错误共识不可撤销 ——
+            // 「支援机械」右半反光稳定读出 exact「支援」这类跨轮相关误读两轮即
+            // 永久锁死）。未冻结槽位优先；预算剩余时复验给纠错机会，
+            // 不改变饥饿修复的主结构（预算消耗主体仍是未共识槽位）。
+            val reverify = ArrayList<Pair<Int, ChipDetector.IntRect>>()
             if (anchorSet != null) {
                 val used = HashSet<Int>()
                 for (rect in det.group) {
@@ -320,7 +350,25 @@ class LiveRecruitAnalyzer(
                     }
                     if (bestSlot >= 0 && bestD <= maxDist * maxDist) {
                         used.add(bestSlot)
-                        if (bestSlot !in skipSlots) work.add(bestSlot to rect)
+                        anchorMoves[bestSlot] = cx to cy
+                        // 冻结槽位分流到尾部复验队列（单次匹配互斥 ——
+                        // 同一 chip 绝不同时进两个队列）
+                        if (bestSlot in skipSlots) reverify.add(bestSlot to rect)
+                        else work.add(bestSlot to rect)
+                    }
+                }
+                // 锚点向本轮检出中心吸附半距：单轮噪声/错配不会一把拉走锚点，
+                // 持续真实漂移两轮内跟上。used 互斥匹配保证一锚一 chip 不会交汇。
+                if (anchorMoves.isNotEmpty()) {
+                    synchronized(stateLock) {
+                        anchors?.let { arr ->
+                            for ((slot, nc) in anchorMoves) {
+                                if (slot < arr.size) {
+                                    arr[slot] = ((arr[slot].first + nc.first) / 2f) to
+                                        ((arr[slot].second + nc.second) / 2f)
+                                }
+                            }
+                        }
                     }
                 }
                 // 跨轮轮转起始槽位（审查确认修复：固定升序 + 单调预算 =
@@ -332,7 +380,7 @@ class LiveRecruitAnalyzer(
                 }
             }
 
-            for ((slot, rect) in work) {
+            for ((slot, rect) in work + reverify) {
                 if (android.os.SystemClock.elapsedRealtime() >= deadline) break
                 val safe = ChipDetector.safeCropRect(rect, det.allBoxes)
                 val cropRect = android.graphics.Rect(safe.left, safe.top, safe.right, safe.bottom)
@@ -396,10 +444,10 @@ class LiveRecruitAnalyzer(
                 phase = Phase.DONE
             }
         }
-        if (progressDone >= 0) onProgress(progressDone, progressTotal)
+        if (progressDone >= 0) onProgress(gen, progressDone, progressTotal)
         resultTags?.let { tags ->
             onOverlay(emptyList(), true)
-            onResult(tags, resultUncertain, resultPath)
+            onResult(gen, tags, resultUncertain, resultPath)
         }
     }
 
@@ -429,7 +477,12 @@ class LiveRecruitAnalyzer(
      */
     private fun rotateIntoCanvas(src: Bitmap, m: Matrix): Bitmap {
         val out = Bitmap.createBitmap(src.width, src.height, src.config ?: Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(src, m, null)
+        val canvas = Canvas(out)
+        // 界外填白与检测侧对齐（验证 workflow 确认项）：RotatedRowSource 逆映射
+        // 出界读白色，零初始化画布却是透明黑 —— 贴帧边缘 chip 的旋转变换角落
+        // 会楔入黑色三角，检测和 OCR 看到不同的边缘画面
+        canvas.drawColor(android.graphics.Color.WHITE)
+        canvas.drawBitmap(src, m, null)
         src.recycle()
         return out
     }
@@ -440,5 +493,40 @@ class LiveRecruitAnalyzer(
 
         /** 投票总预算：超时出部分结果 */
         const val VOTING_BUDGET_MS = 10_000L
+
+        /**
+         * ImageProxy.cropRect（传感器 buffer 坐标，[l,t) 含、[r,b) 不含）
+         * 变换到显示朝向坐标系（验证 workflow 确认项：ViewPort 生效后
+         * PreviewView 只显示 cropRect 区域，而 ImageAnalysis 交付未裁切全
+         * buffer —— overlay 归一化必须以 cropRect 为参照系，否则修复无效）。
+         *
+         * 逐角映射（像素为单位的整数坐标，轴对齐矩形经 90 倍数旋转仍轴对齐）：
+         *   90° 顺时针：display(x,y) ← sensor(y, H-1-x) ⟺ sensor(sx,sy) → (H-1-sy, sx)
+         *   270°：      sensor(sx,sy) → (sy, W-1-sx)
+         *   180°：      sensor(sx,sy) → (W-1-sx, H-1-sy)
+         */
+        fun cropInDisplay(
+            crop: android.graphics.Rect,
+            sensorW: Int,
+            sensorH: Int,
+            rotationDegrees: Int,
+        ): android.graphics.Rect {
+            val quarter = ((rotationDegrees % 360) + 360) % 360
+            return when (quarter) {
+                90 -> android.graphics.Rect(
+                    sensorH - crop.bottom, crop.left,
+                    sensorH - crop.top, crop.right,
+                )
+                270 -> android.graphics.Rect(
+                    crop.top, sensorW - crop.right,
+                    crop.bottom, sensorW - crop.left,
+                )
+                180 -> android.graphics.Rect(
+                    sensorW - crop.right, sensorH - crop.bottom,
+                    sensorW - crop.left, sensorH - crop.top,
+                )
+                else -> android.graphics.Rect(crop)
+            }
+        }
     }
 }

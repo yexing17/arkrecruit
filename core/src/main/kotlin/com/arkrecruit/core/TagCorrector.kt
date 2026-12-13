@@ -202,6 +202,44 @@ class TagCorrector(
     }
 
     /**
+     * 指定标签是否作为**独立一行**精确出现在 OCR 原文里（逐行判定）。
+     *
+     * 与 isExactTag 的区别：isExactTag 问「有没有任意一行是合法标签」，
+     * 这里问「这**一个**标签有没有被精确读出」。多行 OCR 里两者可能错位 ——
+     * 「近战\n远程位」：isExactTag=true（第二行精确）但 normalize 命中的是
+     * 第一行纠错产物「近战位」，用 isExactTag 给「近战位」记精确信用就记错了对象
+     * （审查确认修复）。投票的证据强度必须落在真正被逐字读出的标签上。
+     */
+    fun hasExactLine(raw: String?, tag: String): Boolean {
+        if (raw == null) return false
+        for (ln in raw.split(Regex("[\r\n]+"))) {
+            val t = ln
+                .replace(Regex("[\\s ]"), "")
+                .replace("（", "").replace("）", "")
+                .replace("(", "").replace(")", "")
+            if (t == tag) return true
+        }
+        return false
+    }
+
+    /**
+     * 歧义短标签：本身是合法标签、同时是某个更长合法标签的真子串。
+     * （当前标签集里是「支援」⊂「支援机械」、「资深干员」⊂「高级资深干员」。）
+     *
+     * 它们的「精确命中」信用要打折（审查确认修复）：
+     * 长标签右半被反光/模糊吃掉时，OCR 逐字读出的就是短标签 —— exact=true
+     * 会提前终止放大重试，并把跨轮高度相关的误读强化成高置信错误共识。
+     * 遇到这类命中应该继续扫剩余倍率：真长标签在更大倍率下有机会全长读出。
+     */
+    val ambiguousShortTags: Set<String> by lazy {
+        // 子串而非仅前缀：「资深干员」是「高级资深干员」的后段 ——
+        // chip 左侧被裁/反光吃掉前两字时逐字读出的正是它
+        validTags.filter { short ->
+            validTags.any { it.length > short.length && it.contains(short) }
+        }.toSet()
+    }
+
+    /**
      * 给一段 OCR 原始文本，列出所有「它可能是哪个合法标签」的候选，按相似度从高到低。
      *
      * 严格限定候选范围，只接受三种**强相关**：

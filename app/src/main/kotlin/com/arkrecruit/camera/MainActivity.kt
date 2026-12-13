@@ -354,8 +354,9 @@ class MainActivity : ComponentActivity() {
                             state.liveLocked.value = locked
                         }
                     },
-                    onProgress = { done, total ->
+                    onProgress = { gen, done, total ->
                         runOnUiThread {
+                            if (liveAnalyzer?.currentGeneration() != gen) return@runOnUiThread
                             state.liveProgressDone.value = done
                             state.liveProgressTotal.value = total
                             if (!state.analyzing.value && done in 1 until total) {
@@ -363,10 +364,20 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
-                    onResult = { tags, uncertain, passPath ->
+                    onResult = { gen, tags, uncertain, passPath ->
                         runOnUiThread {
+                            // 代际检查（验证 workflow 确认项）：reset 之后落地的
+                            // 陈旧结果不得进入新会话 —— 锁外回调+runOnUiThread 排队
+                            // 让竞态窗口延到主线程消息泵，gen 比对是唯一可靠屏障
+                            if (liveAnalyzer?.currentGeneration() != gen) return@runOnUiThread
                             if (!state.analyzing.value) {
                                 state.onRecognized(tags, uncertain, passPath, 0L)
+                            } else {
+                                // 快门/相册识别进行中：活体结果丢弃，但必须复位
+                                // 分析器 —— 它已进 DONE 且守望只在「连续无 5-chip」
+                                // 时复位；用户原地刷新招募或移向另一界面时守望
+                                // 永不触发，实时识别实质死亡（验证 workflow 确认项）
+                                liveAnalyzer?.reset()
                             }
                         }
                     },
@@ -391,8 +402,15 @@ class MainActivity : ComponentActivity() {
                     .addUseCase(analysis)
                     .setViewPort(viewPort)
                     .build()
+                var viewPortActive = false
                 camera = try {
-                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, useCaseGroup)
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, useCaseGroup).also {
+                        viewPortActive = true
+                        // ViewPort 生效后可见内容固定为旋转后 3:4 竖长，
+                        // 与流协商分辨率脱钩（验证 workflow 确认项：16:9 流的
+                        // resolutionInfo 会给出错误的容器宽高比）
+                        previewAspect.value = 0.75f
+                    }
                 } catch (t: Throwable) {
                     // 部分设备的裁切能力不满足 ViewPort 要求时抛异常 ——
                     // 退回独立绑定（overlay 偏移的老问题回来，但相机能用）
@@ -407,11 +425,13 @@ class MainActivity : ComponentActivity() {
                 }
                 imageCapture = capture
                 // 竖屏下预览被旋转 90°：内容是竖长的，宽高比 = 短边/长边
-                preview.resolutionInfo?.resolution?.let { res ->
-                    val short = minOf(res.width, res.height).toFloat()
-                    val long = maxOf(res.width, res.height).toFloat()
-                    previewAspect.value = short / long
-                    com.arkrecruit.vision.DebugLog.log("camera", "preview ${res.width}x${res.height} aspect=${previewAspect.value}")
+                if (!viewPortActive) {
+                    preview.resolutionInfo?.resolution?.let { res ->
+                        val short = minOf(res.width, res.height).toFloat()
+                        val long = maxOf(res.width, res.height).toFloat()
+                        previewAspect.value = short / long
+                        com.arkrecruit.vision.DebugLog.log("camera", "preview ${res.width}x${res.height} aspect=${previewAspect.value}")
+                    }
                 }
                 setupTapToFocus(previewView)
             } catch (e: Exception) {

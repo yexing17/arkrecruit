@@ -107,17 +107,70 @@ class VotingTrackerArbitrationTest {
     @Test
     fun `互斥仲裁：榜首被抢走的槽位回填次优候选`() {
         val v = VotingTracker()
-        // slot0 稳定读出 治疗；slot1 偶发噪声也出 治疗，但稳定读出 医疗干员。
-        // slot1 的 治疗 票弱于 slot0 → 治疗 归 slot0，slot1 回填 医疗干员。
-        repeat(3) {
+        // addRound 只给首候选计票 —— 构造 slot1 前两轮误读 治疗（榜首）、
+        // 后两轮读对 医疗干员 的形态：两候选都过 2 票门槛，仲裁真实发生。
+        // slot0 治疗 4 票强于 slot1 治疗 2 票 → 治疗 归 slot0，slot1 回填 医疗干员。
+        repeat(2) {
             v.addRound(
-                mapOf(0 to listOf("治疗"), 1 to listOf("医疗干员", "治疗")),
+                mapOf(0 to listOf("治疗"), 1 to listOf("治疗")),
+                mapOf(0 to true, 1 to false),
+            )
+        }
+        repeat(2) {
+            v.addRound(
+                mapOf(0 to listOf("治疗"), 1 to listOf("医疗干员")),
                 mapOf(0 to true, 1 to false),
             )
         }
         val c = v.consensus(0 until 2)
         assertEquals("治疗", c[0])
         assertEquals("医疗干员", c[1])
+    }
+
+    @Test
+    fun `动态仲裁：平局方被他处指派后标签不再株连封锁`() {
+        val v = VotingTracker()
+        // slot1 对 支援(3票3精确) 严格强于 近战位(2/2)；slot2 只有 近战位(2/2)。
+        // slot1 必先派给 支援 —— 此后 近战位 只剩 slot2 唯一主张者，归属明确，
+        // 静态封锁会株连拒发；动态仲裁应放行。
+        repeat(3) {
+            v.addRound(mapOf(1 to listOf("支援")), mapOf(1 to true))
+        }
+        repeat(2) {
+            v.addRound(
+                mapOf(1 to listOf("近战位"), 2 to listOf("近战位")),
+                mapOf(1 to true, 2 to true),
+            )
+        }
+        // 混合：slot1 的 近战位 2票2精确 vs slot2 的 近战位 2票2精确 —— 形式平局，
+        // 但 slot1 已被 支援 派走
+        val c = v.consensus(0 until 3)
+        assertEquals("支援", c[1])
+        assertEquals("近战位", c[2])
+    }
+
+    @Test
+    fun `竞争度平局裁决：槽内同票优先无竞争标签`() {
+        val v = VotingTracker()
+        // slot1 对 支援/远程位 完全平局（同票同精确），slot2 主张 远程位。
+        // 选无竞争的 支援 可解释全部证据；选有竞争的 远程位 会让 slot2 空手。
+        // 注意证据形状对称 —— 若用码点字典序，支(652F)<远(8FDC) 才会选 支援，
+        // 这个测试用 近战位 vs 远程位 互换对照码点无关性：
+        repeat(2) {
+            v.addRound(
+                mapOf(1 to listOf("支援"), 2 to listOf("远程位")),
+                mapOf(1 to true, 2 to false),
+            )
+        }
+        repeat(2) {
+            v.addRound(
+                mapOf(1 to listOf("远程位")),
+                mapOf(1 to true),
+            )
+        }
+        val c = v.consensus(0 until 3)
+        assertEquals("支援", c[1])
+        assertEquals("远程位", c[2])
     }
 
     @Test
@@ -138,16 +191,17 @@ class VotingTrackerArbitrationTest {
     @Test
     fun `互斥仲裁：精确命中多的胜出同票竞争`() {
         val v = VotingTracker()
-        // 同票 2:2，slot0 有 2 次精确命中，slot1 没有 → slot0 拿标签
+        // 同票 2:2，高序号 slot1 有 2 次精确命中而 slot0 没有 ——
+        // 槽位序 tiebreak 偏袒 slot0，若 slot1 胜出只能归功于 exacts 排序键。
         repeat(2) {
             v.addRound(
                 mapOf(0 to listOf("近战位"), 1 to listOf("近战位")),
-                mapOf(0 to true, 1 to false),
+                mapOf(0 to false, 1 to true),
             )
         }
         val c = v.consensus(0 until 2)
-        assertEquals("近战位", c[0])
-        assertNull(c[1])
+        assertEquals("近战位", c[1])
+        assertNull(c[0])
     }
 
     @Test

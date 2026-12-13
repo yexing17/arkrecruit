@@ -31,7 +31,11 @@ object DeskewedDetection {
         val group: List<ChipDetector.IntRect>,
         /** 全部候选矩形（旋转视图坐标系），safeCropRect 的邻居计算需要 */
         val allBoxes: List<ChipDetector.IntRect>,
-        /** 胜出的采样角度（度）。旋转视图 = 源图内容逆时针转 angle（经 RotatedRowSource 约定） */
+        /** 胜出的采样角度（度）。旋转视图 = 源图内容**顺时针**转 angle
+         *  （RotatedRowSource 约定 —— 图像 y 向下坐标系里屏幕视觉顺时针）。
+         *  注意别再改成「逆时针」：第一性原理验证过，源图中心正右的点在
+         *  +90° 视图里出现在中心正下方 = 顺时针。本项目最大的历史风险就是
+         *  旋转符号约定，改注释前先用点映射手算。 */
         val angleDeg: Double,
         /** 旋转中心（源图坐标），反投影需要 */
         val centerX: Double,
