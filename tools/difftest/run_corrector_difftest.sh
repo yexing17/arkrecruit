@@ -6,6 +6,9 @@ ROOT=/opt/ws/arkrecruit
 WORK=$ROOT/tools/difftest/work-corr
 rm -rf "$WORK"; mkdir -p "$WORK/ref" "$WORK/kt"
 
+# 必须先重建 core.jar —— 否则比对的是陈旧构建产物，结果虚绿
+"$ROOT/gradlew" -q -p "$ROOT" :core:jar
+
 python3 tools/difftest/gen_corrector_inputs.py > "$WORK/inputs.txt"
 echo "输入数: $(wc -l < "$WORK/inputs.txt")"
 

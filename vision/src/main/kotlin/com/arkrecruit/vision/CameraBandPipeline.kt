@@ -156,6 +156,12 @@ class CameraBandPipeline(
                     if (attempt.failure != null) buttonOcr.markFailure(attempt.failure)
                     // frame 是缩放副本时超时不污染 src；未缩放（frame===src）才污染
                     if (attempt.timedOut && frame === src) tainted = true
+                    // 缩放副本的回收（审查确认修复）：回调确认结束时安全回收 —
+                    // 旧实现任何路径都不回收，每次兜底泄漏一张 ~9-12MB 位图给 GC。
+                    // 超时路径按契约泄漏给 GC（native 可能仍在读）。
+                    if (frame !== src && !attempt.timedOut) {
+                        try { frame.recycle() } catch (_: Throwable) {}
+                    }
                     val whole = attempt.output?.joinedText.orEmpty()
                     if (whole.isEmpty()) {
                         note = attempt.failure?.let { "全幅 OCR 失败：$it" } ?: "全幅 OCR 返回空"

@@ -56,8 +56,14 @@ class ButtonOcr(
     )
 
     companion object {
-        /** 单档 OCR 限时（参考 SLOT_TIMEOUT_MS）。正常 0.5~1.5 秒即返回，6 秒已是异常 */
-        const val SLOT_TIMEOUT_MS = 6_000L
+        /**
+         * 单档 OCR 限时。正常 0.5~1.5 秒即返回。
+         * 审查确认修复：参考实现的 6s 在多 chip 共享单调预算的结构下，
+         * 一次 wedged 推理可独吞整个 6s 轮预算（其余 4 槽当轮全灭）；
+         * wedged 识别器通常持续 wedge，放大成整个投票预算颗粒无收。
+         * 3s ≈ 正常上界的两倍，对真慢推理宽容、对 wedge 止损。
+         */
+        const val SLOT_TIMEOUT_MS = 3_000L
     }
 
     /**

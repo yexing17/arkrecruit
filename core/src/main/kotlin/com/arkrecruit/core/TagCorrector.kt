@@ -10,14 +10,23 @@ package com.arkrecruit.core
  * 规则流水线（顺序敏感，不能换）：
  *   ⓪ 易混别名表直查（相机 OCR 高频错字）
  *   ① 完全相等
+ *   ④ 候选标签包含整串 —— 必须唯一命中，否则放弃
+ *      （「干员」「资深」这类残片会被放大成「高级资深干员」→ 凭空给出 6★ 结论）
+ *   ⑥ 有序子序列，必须唯一命中（专治 4 字标签被抽掉中间一字：「费回」「用复」）
  *   ② 等长 + 编辑距离 ≤1（必须先于 contains，否则「支援机槭」被「支援」吃掉）
  *   ③ 整串包含候选标签，取最长（「位移干员」→「位移」；
  *      「费用回复治疗」必须命中 4 字的「费用回复」而不是先撞见「治疗」）
- *   ④ 候选标签包含整串 —— 必须唯一命中，否则放弃
- *      （「干员」「资深」这类残片会被放大成「高级资深干员」→ 凭空给出 6★ 结论）
  *   ⑤ 编辑距离 ≤1 的近似匹配（长度差 ≤1）
- *   ⑥ 有序子序列，必须唯一命中（专治 4 字标签被抽掉中间一字：「费回」「用复」）
  *   ⑦ 字符重合度 jaccard − 长度差惩罚 ≥ 0.55 兜底
+ *
+ * 与参考实现的偏离（v0.4.2 审查确认修复，有意为之）：
+ *   补全规则 ④⑥ 提到编辑距离 ② 之前。参考顺序下，「医疗干员」被截断读出
+ *   「医疗」时被等长编辑距离纠错成「治疗」（d=1）—— 参考实现自己的注释
+ *   也记录了这是实测发生的错误形态。截断（补全方向）是比错字（编辑方向）
+ *   高频得多的 OCR 退化模式，且 ④⑥ 有唯一性约束兜底，
+ *   符合「宁可少认不能认错」：补全猜对星级不变，替换猜错结论全错。
+ *   「支援机」同样受益：旧顺序产出「支援」，新顺序产出正确的「支援机械」。
+ *   规则编号保持参考原序号以便对照，执行顺序即文档所列。
  */
 class TagCorrector(
     val validTags: List<String> = DEFAULT_VALID_TAGS,
@@ -106,6 +115,32 @@ class TagCorrector(
         // ① 完全相等
         for (v in validTags) if (t == v) return v
 
+        // ④ 候选标签包含整串（OCR 只认出了标签的一部分，如「费用回」）—— 唯一命中才接受
+        var longest2: String? = null
+        var hit2 = 0
+        for (v in validTags) {
+            if (t.length >= 2 && t.length < v.length && v.contains(t)) {
+                hit2++
+                if (longest2 == null || v.length > longest2.length) longest2 = v
+            }
+        }
+        if (hit2 == 1) return longest2
+
+        // ⑥ 有序子序列 —— 唯一命中才接受
+        if (t.length >= 2) {
+            var bestSub: String? = null
+            var hitSub = 0
+            for (v in validTags) {
+                if (v.length < 3) continue
+                if (v.length <= t.length) continue
+                if (isSubsequence(t, v)) {
+                    hitSub++
+                    if (bestSub == null || v.length > bestSub.length) bestSub = v
+                }
+            }
+            if (hitSub == 1) return bestSub
+        }
+
         // ② 等长 + 编辑距离 ≤1
         var bestSame: String? = null
         var bestSameDist = 99
@@ -125,17 +160,6 @@ class TagCorrector(
         }
         if (longest != null) return longest
 
-        // ④ 候选标签包含整串（OCR 只认出了标签的一部分，如「费用回」）—— 唯一命中才接受
-        var longest2: String? = null
-        var hit2 = 0
-        for (v in validTags) {
-            if (t.length >= 2 && t.length < v.length && v.contains(t)) {
-                hit2++
-                if (longest2 == null || v.length > longest2.length) longest2 = v
-            }
-        }
-        if (hit2 == 1) return longest2
-
         // ⑤ 编辑距离 ≤1 的近似匹配
         var bestEdit: String? = null
         var bestDist = 99
@@ -145,21 +169,6 @@ class TagCorrector(
             if (d < bestDist) { bestDist = d; bestEdit = v }
         }
         if (bestDist <= 1 && bestEdit != null) return bestEdit
-
-        // ⑥ 有序子序列 —— 唯一命中才接受
-        if (t.length >= 2) {
-            var bestSub: String? = null
-            var hitSub = 0
-            for (v in validTags) {
-                if (v.length < 3) continue
-                if (v.length <= t.length) continue
-                if (isSubsequence(t, v)) {
-                    hitSub++
-                    if (bestSub == null || v.length > bestSub.length) bestSub = v
-                }
-            }
-            if (hitSub == 1) return bestSub
-        }
 
         // ⑦ 兜底：字符重合度
         var best: String? = null
@@ -172,19 +181,24 @@ class TagCorrector(
     }
 
     /**
-     * 原始 OCR 文本（清理空白与括号后）是否**恰好等于**某个合法标签。
+     * 原始 OCR 文本是否包含**恰好等于**某个合法标签的行（逐行判定）。
      *
      * 用来区分「真读到了完整标签」和「靠纠错规则猜出来的」：
      * 前者可以直接采信并停止重试，后者应该继续尝试更大倍率（4 字标签尤其如此）。
      */
     fun isExactTag(raw: String?): Boolean {
         if (raw == null) return false
-        val t = raw
-            .replace(Regex("[\\s ]"), "")
-            .replace("（", "").replace("）", "")
-            .replace("(", "").replace(")", "")
-        if (t.isEmpty()) return false
-        return validTags.any { it == t }
+        // 逐行判定（审查确认修复）：normalize 逐行匹配且绝不拼接，
+        // 这里也不能把 '\n' 抹掉拼接 —— 「资深\n干员」拼出的 exact 会
+        // 在 normalize 判空的情况下短路全部重试，正确读出变零投票。
+        for (ln in raw.split(Regex("[\\r\\n]+"))) {
+            val t = ln
+                .replace(Regex("[\\s ]"), "")
+                .replace("（", "").replace("）", "")
+                .replace("(", "").replace(")", "")
+            if (t.isNotEmpty() && validTags.any { it == t }) return true
+        }
+        return false
     }
 
     /**

@@ -51,7 +51,7 @@ IN=医疗员 | norm=医疗干员 | plaus= | exact=false
 IN=医疗干 | norm=医疗干员 | plaus=医疗干员 | exact=false
 IN=医疗千员 | norm=医疗干员 | plaus=医疗干员 | exact=false
 IN=医疗干元 | norm=医疗干员 | plaus=医疗干员 | exact=false
-IN=医疗 | norm=治疗 | plaus=治疗/医疗干员 | exact=false
+IN=医疗 | norm=医疗干员 | plaus=治疗/医疗干员 | exact=false
 IN=医疗干人 | norm=医疗干员 | plaus=医疗干员 | exact=false
 IN=了疗干员 | norm=医疗干员 | plaus=医疗干员 | exact=false
 IN=医疗干员重装干员 | norm=重装干员 | plaus= | exact=false
@@ -237,7 +237,7 @@ IN=快速活 | norm=快速复活 | plaus= | exact=false
 IN=快速复 | norm=快速复活 | plaus=快速复活 | exact=false
 IN=快遡复活 | norm=快速复活 | plaus=快速复活 | exact=false
 IN=快速夏活 | norm=快速复活 | plaus=快速复活 | exact=false
-IN=快速 | norm=减速 | plaus=减速/快速复活 | exact=false
+IN=快速 | norm=快速复活 | plaus=减速/快速复活 | exact=false
 IN=复活 | norm=快速复活 | plaus= | exact=false
 IN=的速复活 | norm=快速复活 | plaus=快速复活 | exact=false
 IN=快速这活 | norm=快速复活 | plaus=快速复活 | exact=false
@@ -265,8 +265,8 @@ IN= 支援机械  | norm=支援机械 | plaus=支援机械 | exact=true
 IN=（支援机械） | norm=支援机械 | plaus=支援机械 | exact=true
 IN=援机械 | norm=支援机械 | plaus= | exact=false
 IN=支机械 | norm=支援机械 | plaus= | exact=false
-IN=支援械 | norm=支援 | plaus= | exact=false
-IN=支援机 | norm=支援 | plaus=支援机械 | exact=false
+IN=支援械 | norm=支援机械 | plaus= | exact=false
+IN=支援机 | norm=支援机械 | plaus=支援机械 | exact=false
 IN=支揾机械 | norm=支援机械 | plaus=支援机械 | exact=false
 IN=支援机槭 | norm=支援机械 | plaus=支援机械 | exact=false
 IN=机械 | norm=支援机械 | plaus= | exact=false
@@ -307,8 +307,8 @@ IN=资深干员群攻 | norm=资深干员 | plaus= | exact=false
 IN=高级资深干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=true
 IN= 高级资深干员  | norm=高级资深干员 | plaus=高级资深干员 | exact=true
 IN=（高级资深干员） | norm=高级资深干员 | plaus=高级资深干员 | exact=true
-IN=级资深干员 | norm=资深干员 | plaus= | exact=false
-IN=高资深干员 | norm=资深干员 | plaus= | exact=false
+IN=级资深干员 | norm=高级资深干员 | plaus= | exact=false
+IN=高资深干员 | norm=高级资深干员 | plaus= | exact=false
 IN=高级深干员 | norm=高级资深干员 | plaus= | exact=false
 IN=高级资干员 | norm=高级资深干员 | plaus= | exact=false
 IN=高级资深员 | norm=高级资深干员 | plaus= | exact=false
@@ -323,13 +323,13 @@ IN=高级资深 | norm=高级资深干员 | plaus=高级资深干员 | exact=fal
 IN=高级个深干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false
 IN=高级资不干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false
 IN=高级资深干员快速复活 | norm=高级资深干员 | plaus= | exact=false
-IN=高级资深干员⏎治疗 | norm=高级资深干员 | plaus= | exact=false
-IN=近战⏎位移 | norm=近战位 | plaus= | exact=false
-IN=资深⏎干员 | norm=null | plaus=资深干员 | exact=true
-IN=先锋干员⏎辅助干员 | norm=先锋干员 | plaus= | exact=false
-IN=重装干员⏎术师干员 | norm=重装干员 | plaus= | exact=false
-IN=元素⏎新手 | norm=元素 | plaus= | exact=false
-IN=快速复活⏎近卫干员 | norm=快速复活 | plaus= | exact=false
+IN=高级资深干员⏎治疗 | norm=高级资深干员 | plaus= | exact=true
+IN=近战⏎位移 | norm=近战位 | plaus= | exact=true
+IN=资深⏎干员 | norm=null | plaus=资深干员 | exact=false
+IN=先锋干员⏎辅助干员 | norm=先锋干员 | plaus= | exact=true
+IN=重装干员⏎术师干员 | norm=重装干员 | plaus= | exact=true
+IN=元素⏎新手 | norm=元素 | plaus= | exact=true
+IN=快速复活⏎近卫干员 | norm=快速复活 | plaus= | exact=true
 IN=高 | norm=null | plaus= | exact=false
 IN=高級 | norm=null | plaus= | exact=false
 IN= | norm=null | plaus= | exact=false

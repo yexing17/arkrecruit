@@ -374,13 +374,37 @@ class MainActivity : ComponentActivity() {
                 liveAnalyzer = analyzer
                 analysis.setAnalyzer(analysisExecutor, analyzer)
 
-                camera = provider.bindToLifecycle(
-                    this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    capture,
-                    analysis,
-                )
+                // UseCaseGroup + ViewPort（对抗性审查确认修复）：
+                // Preview / ImageCapture / ImageAnalysis 是三条独立配置的流，
+                // 分辨率各自协商 —— analysis 强制 16:9（传感器 4:3 中央竖裁），
+                // preview 通常 4:3 全幅，两者看到的传感器区域不同，analysis 帧的
+                // 归一化坐标画在 preview 容器上系统性偏移（两端最多 ~12.5% 容器高）。
+                // ViewPort 强制三条流共享同一裁切矩形，归一化坐标系自此同构，
+                // 同时让快门照片与取景框真正所见即所得。
+                val viewPort = androidx.camera.core.ViewPort.Builder(
+                    android.util.Rational(3, 4), // 旋转校正后的竖屏纵横比（4:3 传感器近原幅，裁切最少）
+                    previewView.display?.rotation ?: android.view.Surface.ROTATION_0,
+                ).build()
+                val useCaseGroup = androidx.camera.core.UseCaseGroup.Builder()
+                    .addUseCase(preview)
+                    .addUseCase(capture)
+                    .addUseCase(analysis)
+                    .setViewPort(viewPort)
+                    .build()
+                camera = try {
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, useCaseGroup)
+                } catch (t: Throwable) {
+                    // 部分设备的裁切能力不满足 ViewPort 要求时抛异常 ——
+                    // 退回独立绑定（overlay 偏移的老问题回来，但相机能用）
+                    com.arkrecruit.vision.DebugLog.log("camera", "viewport bind failed, fallback: ${t.javaClass.simpleName}")
+                    provider.bindToLifecycle(
+                        this,
+                        CameraSelector.DEFAULT_BACK_CAMERA,
+                        preview,
+                        capture,
+                        analysis,
+                    )
+                }
                 imageCapture = capture
                 // 竖屏下预览被旋转 90°：内容是竖长的，宽高比 = 短边/长边
                 preview.resolutionInfo?.resolution?.let { res ->

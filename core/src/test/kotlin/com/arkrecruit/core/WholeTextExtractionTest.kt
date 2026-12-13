@@ -73,3 +73,45 @@ class WholeTextExtractionTest {
         assertEquals(1, tags.size)
     }
 }
+
+/**
+ * 规则重排回归（v0.4.2 审查确认修复）：
+ * 补全规则 ④⑥ 先于等长编辑距离 ② —— 截断读出不再被错纠成别的合法标签。
+ */
+class CorrectorReorderRegressionTest {
+
+    private val corrector = TagCorrector()
+
+    @Test
+    fun `医疗 补全为 医疗干员 而不是错纠成 治疗`() {
+        // 参考实现自己的注释记录的错误形态：editDistance(医疗,治疗)=1
+        assertEquals("医疗干员", corrector.normalize("医疗"))
+    }
+
+    @Test
+    fun `快速 补全为 快速复活 而不是错纠成 减速`() {
+        assertEquals("快速复活", corrector.normalize("快速"))
+    }
+
+    @Test
+    fun `支援机 补全为 支援机械 而不是错纠成 支援`() {
+        assertEquals("支援机械", corrector.normalize("支援机"))
+    }
+
+    @Test
+    fun `支援机槭 错字仍纠错为 支援机械（编辑距离规则仍在 contains 之前）`() {
+        assertEquals("支援机械", corrector.normalize("支援机槭"))
+    }
+
+    @Test
+    fun `isExactTag 跨行拼接不算精确命中`() {
+        // 「资深\n干员」拼起来是「资深干员」但任何一行都不是 —— 幻影 exact 曾短路全部重试
+        assertFalse(corrector.isExactTag("资深\n干员"))
+    }
+
+    @Test
+    fun `isExactTag 单行精确命中`() {
+        assertTrue(corrector.isExactTag("高级资深干员\n治疗"))
+        assertTrue(corrector.isExactTag("近战\n位移")) // 第二行「位移」是合法标签
+    }
+}

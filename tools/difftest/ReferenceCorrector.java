@@ -53,6 +53,58 @@ public class ReferenceCorrector {
         // ① 完全相等
         for (String v : VALID) if (t.equals(v)) return v;
 
+        // ★ arkrecruit 修正后规范（v0.4.2 审查确认偏离上游）★
+        // 补全规则 ④⑥ 先于编辑距离 ②：上游顺序把截断读出的「医疗」错纠成
+        // 「治疗」（上游自己的注释也记录了这是实测错误形态）。截断是比错字
+        // 高频的 OCR 退化模式，且 ④⑥ 有唯一性约束兜底。
+        // 规则编号保留上游原序号以便对照。
+        // ④ 候选标签包含整串（OCR 只认出了标签的一部分，如「费用回」）
+        //
+        // ★ v2.9.1 修复（交叉审查发现的假阳性）★
+        // 原来这里同样取「最长」，于是 2 字残片会被放大成最长的长标签：
+        //   t="干员" → 同时命中「近卫干员」「高级资深干员」… → 取最长 → 「高级资深干员」
+        //   t="资深" → 「高级资深干员」
+        // 结果是裁到半个按钮、或识别只剩公共尾缀时，凭空给出 6★ 结论 ——
+        // 这比「没认出来」严重得多（会让用户去选一个根本不保底的组合）。
+        //
+        // 现在要求「唯一命中」：只要有两个以上候选能容纳它，就说明信息不足，
+        // 直接放弃（返回 null），交给后面的规则或整屏兜底。
+        // 这与本文件既有的原则一致：宁可少认，不能认错。
+        String longest2 = null;
+        int hit2 = 0;
+        for (String v : VALID) {
+            if (t.length() >= 2 && t.length() < v.length() && v.contains(t)) {
+                hit2++;
+                if (longest2 == null || v.length() > longest2.length()) longest2 = v;
+            }
+        }
+        if (hit2 == 1) return longest2;
+
+        // ⑥ ★ 子序列匹配（2026-10-30 加，专治「费用回复」）★
+        //
+        // OCR 读 4 字长标签时，最容易「抽掉中间一个字」：
+        //   费用回复 → 「费回」/「用复」/「费复」
+        // 这类输出编辑距离是 2，上面所有规则都够不到，直接返回 null。
+        // 但它们的字符是原文的**有序子序列**，这个特征很稳定。
+        // 限定：目标标签 ≥3 字、输入 ≥2 字、且输入字符全部按序出现在标签里。
+        //
+        // ★ v2.9.1：同样要求唯一命中 ★
+        // 「干员」「位」这类公共残片能同时是多个标签的子序列，取最长同样会
+        // 凭空造出「高级资深干员」。命中不唯一就放弃。
+        if (t.length() >= 2) {
+            String bestSub = null;
+            int hitSub = 0;
+            for (String v : VALID) {
+                if (v.length() < 3) continue;
+                if (v.length() <= t.length()) continue;
+                if (isSubsequence(t, v)) {
+                    hitSub++;
+                    if (bestSub == null || v.length() > bestSub.length()) bestSub = v;
+                }
+            }
+            if (hitSub == 1) return bestSub;
+        }
+
         // ② 等长 + 编辑距离 ≤1 —— 必须排在 contains 之前
         //
         // 反例：OCR 把「支援机械」认成「支援机槭」（4 字对 3 个），
@@ -79,28 +131,6 @@ public class ReferenceCorrector {
         }
         if (longest != null) return longest;
 
-        // ④ 候选标签包含整串（OCR 只认出了标签的一部分，如「费用回」）
-        //
-        // ★ v2.9.1 修复（交叉审查发现的假阳性）★
-        // 原来这里同样取「最长」，于是 2 字残片会被放大成最长的长标签：
-        //   t="干员" → 同时命中「近卫干员」「高级资深干员」… → 取最长 → 「高级资深干员」
-        //   t="资深" → 「高级资深干员」
-        // 结果是裁到半个按钮、或识别只剩公共尾缀时，凭空给出 6★ 结论 ——
-        // 这比「没认出来」严重得多（会让用户去选一个根本不保底的组合）。
-        //
-        // 现在要求「唯一命中」：只要有两个以上候选能容纳它，就说明信息不足，
-        // 直接放弃（返回 null），交给后面的规则或整屏兜底。
-        // 这与本文件既有的原则一致：宁可少认，不能认错。
-        String longest2 = null;
-        int hit2 = 0;
-        for (String v : VALID) {
-            if (t.length() >= 2 && t.length() < v.length() && v.contains(t)) {
-                hit2++;
-                if (longest2 == null || v.length() > longest2.length()) longest2 = v;
-            }
-        }
-        if (hit2 == 1) return longest2;
-
         // ⑤ 编辑距离 ≤1 的近似匹配
         String bestEdit = null;
         int bestDist = 99;
@@ -110,31 +140,6 @@ public class ReferenceCorrector {
             if (d < bestDist) { bestDist = d; bestEdit = v; }
         }
         if (bestDist <= 1 && bestEdit != null) return bestEdit;
-
-        // ⑥ ★ 子序列匹配（2026-10-30 加，专治「费用回复」）★
-        //
-        // OCR 读 4 字长标签时，最容易「抽掉中间一个字」：
-        //   费用回复 → 「费回」/「用复」/「费复」
-        // 这类输出编辑距离是 2，上面所有规则都够不到，直接返回 null。
-        // 但它们的字符是原文的**有序子序列**，这个特征很稳定。
-        // 限定：目标标签 ≥3 字、输入 ≥2 字、且输入字符全部按序出现在标签里。
-        //
-        // ★ v2.9.1：同样要求唯一命中 ★
-        // 「干员」「位」这类公共残片能同时是多个标签的子序列，取最长同样会
-        // 凭空造出「高级资深干员」。命中不唯一就放弃。
-        if (t.length() >= 2) {
-            String bestSub = null;
-            int hitSub = 0;
-            for (String v : VALID) {
-                if (v.length() < 3) continue;
-                if (v.length() <= t.length()) continue;
-                if (isSubsequence(t, v)) {
-                    hitSub++;
-                    if (bestSub == null || v.length() > bestSub.length()) bestSub = v;
-                }
-            }
-            if (hitSub == 1) return bestSub;
-        }
 
         // ⑦ 兜底：字符重合度
         String best = null;
@@ -182,13 +187,17 @@ public class ReferenceCorrector {
     }
 
 
+    /** ★ arkrecruit 修正后规范：逐行判定，不跨行拼接（与 normalize 的行语义对齐）★ */
     public static boolean isExactTag(String raw) {
         if (raw == null) return false;
-        String t = raw.replaceAll("[\\s\\u00A0]", "")
-                .replace("（", "").replace("）", "")
-                .replace("(", "").replace(")", "");
-        if (t.isEmpty()) return false;
-        for (String v : VALID) if (v.equals(t)) return true;
+        for (String ln : raw.split("[\\r\\n]+")) {
+            String t = ln.replaceAll("[\\s\\u00A0]", "")
+                    .replace("（", "").replace("）", "")
+                    .replace("(", "").replace(")", "");
+            if (!t.isEmpty()) {
+                for (String v : VALID) if (v.equals(t)) return true;
+            }
+        }
         return false;
     }
 

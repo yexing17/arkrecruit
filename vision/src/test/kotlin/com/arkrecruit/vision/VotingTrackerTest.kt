@@ -101,3 +101,65 @@ class VotingTrackerTest {
         assertEquals(5, total)
     }
 }
+
+class VotingTrackerArbitrationTest {
+
+    @Test
+    fun `互斥仲裁：榜首被抢走的槽位回填次优候选`() {
+        val v = VotingTracker()
+        // slot0 稳定读出 治疗；slot1 偶发噪声也出 治疗，但稳定读出 医疗干员。
+        // slot1 的 治疗 票弱于 slot0 → 治疗 归 slot0，slot1 回填 医疗干员。
+        repeat(3) {
+            v.addRound(
+                mapOf(0 to listOf("治疗"), 1 to listOf("医疗干员", "治疗")),
+                mapOf(0 to true, 1 to false),
+            )
+        }
+        val c = v.consensus(0 until 2)
+        assertEquals("治疗", c[0])
+        assertEquals("医疗干员", c[1])
+    }
+
+    @Test
+    fun `互斥仲裁：证据真平局时标签封锁`() {
+        val v = VotingTracker()
+        // 两槽位以完全相同证据主张同一标签 → 归属真正不明，谁都拿不到
+        repeat(2) {
+            v.addRound(
+                mapOf(0 to listOf("近战位"), 1 to listOf("近战位")),
+                mapOf(0 to true, 1 to true),
+            )
+        }
+        val c = v.consensus(0 until 2)
+        assertNull("证据真平局：slot0 不拿", c[0])
+        assertNull("证据真平局：slot1 不拿", c[1])
+    }
+
+    @Test
+    fun `互斥仲裁：精确命中多的胜出同票竞争`() {
+        val v = VotingTracker()
+        // 同票 2:2，slot0 有 2 次精确命中，slot1 没有 → slot0 拿标签
+        repeat(2) {
+            v.addRound(
+                mapOf(0 to listOf("近战位"), 1 to listOf("近战位")),
+                mapOf(0 to true, 1 to false),
+            )
+        }
+        val c = v.consensus(0 until 2)
+        assertEquals("近战位", c[0])
+        assertNull(c[1])
+    }
+
+    @Test
+    fun `早期噪声占位可在预算内被正确标签反超`() {
+        val v = VotingTracker()
+        // 前 3 轮噪声「减速」，之后稳定正确读出「快速复活」（精确）
+        repeat(3) {
+            v.addRound(mapOf(0 to listOf("减速")), mapOf(0 to false))
+        }
+        repeat(4) {
+            v.addRound(mapOf(0 to listOf("快速复活")), mapOf(0 to true))
+        }
+        assertEquals("快速复活", v.consensusOf(0))
+    }
+}

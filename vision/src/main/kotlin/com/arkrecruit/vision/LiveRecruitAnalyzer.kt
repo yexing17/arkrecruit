@@ -1,6 +1,7 @@
 package com.arkrecruit.vision
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -9,100 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
-/**
- * 精确 90/270° 旋转的行采样（传感器帧 → 显示朝向）。
- *
- * 不能用 FrameGeometry.RotatedRowSource 代替：90° 旋转后宽高互换，
- * 而 RotatedRowSource 保持原尺寸。四分之一圈旋转是精确的整数坐标变换，
- * 不需要三角函数，逐行零拷贝。
- *
- * rotationDegrees 语义与 CameraX ImageProxy.imageInfo.rotationDegrees 一致：
- * 传感器帧需要顺时针旋转该角度才是显示朝向。
- */
-class QuarterTurnRowSource(
-    private val src: ChipDetector.RowSource,
-    private val rotationDegrees: Int,
-) : ChipDetector.RowSource {
-
-    private val quarter = ((rotationDegrees % 360) + 360) % 360
-
-    override val width: Int
-        get() = if (quarter == 90 || quarter == 270) src.height else src.width
-    override val height: Int
-        get() = if (quarter == 90 || quarter == 270) src.width else src.height
-
-    override fun readRow(y: Int, dst: IntArray) {
-        when (quarter) {
-            0 -> {
-                src.readRow(y, dst)
-            }
-            90 -> {
-                // 显示 (x,y) ← 传感器 (x', y')：x' = y，y' = srcH-1-x（顺时针 90°）
-                // 逐像素来自传感器的不同行 —— 只能逐点读（行缓存 miss 严重），
-                // 但采样网格短边只有 ~320 点，单帧成本可接受。
-                val rowBuf = IntArray(src.width)
-                var cachedSy = -1
-                for (x in 0 until width) {
-                    val sx = y
-                    val sy = src.height - 1 - x
-                    if (sy != cachedSy) {
-                        src.readRow(sy, rowBuf)
-                        cachedSy = sy
-                    }
-                    dst[x] = if (sx in 0 until src.width) rowBuf[sx] else -1
-                }
-            }
-            270 -> {
-                val rowBuf = IntArray(src.width)
-                var cachedSy = -1
-                for (x in 0 until width) {
-                    val sx = src.width - 1 - y
-                    val sy = x
-                    if (sy != cachedSy) {
-                        src.readRow(sy, rowBuf)
-                        cachedSy = sy
-                    }
-                    dst[x] = if (sx in 0 until src.width) rowBuf[sx] else -1
-                }
-            }
-            else -> {
-                // 180：行内逆序 + 行翻转
-                val rowBuf = IntArray(src.width)
-                src.readRow(src.height - 1 - y, rowBuf)
-                for (x in 0 until width) {
-                    dst[x] = rowBuf[src.width - 1 - x]
-                }
-            }
-        }
-    }
-}
-
-/** YUV_420_888 帧的 Y 平面行采样（灰度即亮度，几何检测只需要它） */
-class YPlaneRowSource(image: ImageProxy) : ChipDetector.RowSource {
-    private val plane = image.planes[0]
-    private val buffer = plane.buffer
-    override val width: Int = image.width
-    override val height: Int = image.height
-    private val rowStride = plane.rowStride
-    private val pixelStride = plane.pixelStride
-
-    override fun readRow(y: Int, dst: IntArray) {
-        val base = y * rowStride
-        if (pixelStride == 1) {
-            for (x in 0 until width) {
-                val v = buffer.get(base + x).toInt() and 0xFF
-                // 灰度扩展到 ARGB：Y 平面亮度即全部信息
-                dst[x] = 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v
-            }
-        } else {
-            for (x in 0 until width) {
-                val v = buffer.get(base + x * pixelStride).toInt() and 0xFF
-                dst[x] = 0xFF000000.toInt() or (v shl 16) or (v shl 8) or v
-            }
-        }
-    }
-}
 
 /**
  * 实时识别分析器（M4）：ImageAnalysis 每帧几何检测 → 稳定后逐轮 OCR → 多帧投票。
@@ -115,6 +22,15 @@ class YPlaneRowSource(image: ImageProxy) : ChipDetector.RowSource {
  *
  * 状态机：SCANNING（几何扫描中）→ VOTING（已锁定几何，OCR 投票中）→ DONE（出结果，暂停）
  * 用户点「重新识别」复位回 SCANNING。
+ *
+ * 并发模型（对抗性审查确认修复）：
+ *   · analyze() 跑在分析线程，reset() 跑在 UI 线程，OCR 轮尾部跑在协程线程 ——
+ *     状态迁移与投票录入全部经 stateLock 串行化；
+ *   · reset() 递增 generation：在飞 OCR 轮完成时比对代际，
+ *     不一致即整轮丢弃 —— 陈旧票不得污染新会话（旧实现可把新会话直接
+ *     改写为 DONE 并弹出上个场景的结果）；
+ *   · 投票预算耗尽的判定同时在「轮尾部」和「analyze()」评估 —— 旧实现只在
+ *     轮尾部评估，预算过期后 needOcr 永 false 不再开轮，形成永久死锁。
  */
 class LiveRecruitAnalyzer(
     private val corrector: TagCorrector,
@@ -127,11 +43,18 @@ class LiveRecruitAnalyzer(
 
     private enum class Phase { SCANNING, VOTING, DONE }
 
+    /** 状态迁移锁：phase/generation/anchors/votingDeadlineMs 的 check-and-set 都在它下面 */
+    private val stateLock = Any()
+
     @Volatile
     private var phase = Phase.SCANNING
 
     @Volatile
     private var ocrInFlight = false
+
+    /** 代际：reset() 递增，OCR 轮启动时快照，完成时比对 —— 陈旧轮整轮丢弃 */
+    @Volatile
+    private var generation = 0
 
     private val voting = VotingTracker()
 
@@ -141,18 +64,28 @@ class LiveRecruitAnalyzer(
     /** 上次胜出的扫描角度：锁定后跟踪用它，不再每帧全扫（省 6/7 的检测成本） */
     private var lockedAngle = 0.0
 
+    /** 锁定帧的 chip 中心（display 坐标系）：跨轮槽位锚定。
+     *  审查确认修复：投票按槽位索引累计，但检出 composition 变化会把同一物理
+     *  chip 放进不同索引，票数被稀释甚至双 exact 永久平局。
+     *  每轮用最近邻锚定把检出矩形映射回锁定时的槽位身份。 */
+    private var anchors: Array<Pair<Float, Float>>? = null
 
-    /** 投票总预算：超时出部分结果（计划 p95 ≤ 3s 是目标，10s 是硬顶） */
+    /** 投票总预算截止时刻；0 = 未开始投票 */
     @Volatile
     private var votingDeadlineMs = 0L
 
     /** 重置回扫描状态（用户手动「重新识别」或场景变化后调用） */
     fun reset() {
-        voting.reset()
-        stableFrames = 0
-        doneWatchCounter = 0
-        doneEmptyStreak = 0
-        phase = Phase.SCANNING
+        synchronized(stateLock) {
+            generation++
+            voting.reset()
+            stableFrames = 0
+            doneWatchCounter = 0
+            doneEmptyStreak = 0
+            anchors = null
+            votingDeadlineMs = 0L
+            phase = Phase.SCANNING
+        }
     }
 
     /** DONE 后的场景变化监视：每 10 帧检测一次，连续 20 次无 5-chip 组则自动复位 */
@@ -166,8 +99,7 @@ class LiveRecruitAnalyzer(
             doneWatchCounter++
             if (doneWatchCounter >= 10) {
                 doneWatchCounter = 0
-                val yuv = YPlaneRowSource(image)
-                val display = QuarterTurnRowSource(yuv, image.imageInfo.rotationDegrees)
+                val display = DisplayPlane.from(image)
                 val thr = ChipDetector.adaptiveLuminanceThreshold(display)
                 val view = if (lockedAngle == 0.0) display else
                     FrameGeometry.RotatedRowSource(display, lockedAngle, display.width / 2.0, display.height / 2.0)
@@ -180,7 +112,6 @@ class LiveRecruitAnalyzer(
                     doneEmptyStreak++
                     if (doneEmptyStreak >= 20) {
                         DebugLog.log("live", "scene changed, auto reset")
-                        doneEmptyStreak = 0
                         reset()
                         onOverlay(emptyList(), false)
                         onProgress(-1, 5)
@@ -190,9 +121,7 @@ class LiveRecruitAnalyzer(
             image.close()
             return
         }
-        val rotation = image.imageInfo.rotationDegrees
-        val yuv = YPlaneRowSource(image)
-        val display = QuarterTurnRowSource(yuv, rotation)
+        val display = DisplayPlane.from(image)
 
         // ① 几何检测：未锁定时全角度扫描，锁定后只跟踪胜出角度
         val thr = ChipDetector.adaptiveLuminanceThreshold(display)
@@ -234,12 +163,20 @@ class LiveRecruitAnalyzer(
             stableFrames = 0
         }
 
-        // ④ OCR 触发：几何稳定 2 帧以上、无在飞 OCR、投票未结束
+        // ④ 投票预算超时评估（审查确认修复：死锁解锁点）。
+        // 旧实现只在 OCR 轮尾部判定 outOfTime，而预算过期后 needOcr 永 false
+        // 不再开新轮 ——「没有轮可完成 → 永不评估超时 → 永不开轮」循环死锁。
+        // 这里在分析线程补一个评估点：无在飞轮且预算已过时直接超时降级。
+        if (!ocrInFlight) {
+            maybeFinalizeTimeout()
+        }
+
+        // ⑤ OCR 触发：几何稳定 2 帧以上、无在飞 OCR、投票未结束
         val needOcr = stableFrames >= 2 && !ocrInFlight &&
             (phase == Phase.SCANNING || votingDeadlineMs == 0L ||
                 android.os.SystemClock.elapsedRealtime() < votingDeadlineMs)
 
-        if (needOcr && det.group.size == 5) {
+        if (needOcr && det.group.size == 5 && phase != Phase.DONE) {
             // 拷出 bitmap 再 close —— 代理帧不能带过 analyze()
             val snapshot: Bitmap? = try {
                 image.toBitmap()
@@ -251,19 +188,43 @@ class LiveRecruitAnalyzer(
             val detCopy = det
             image.close()
             if (snapshot != null) {
-                lockedAngle = det.angleDeg
-                if (phase == Phase.SCANNING) {
-                    phase = Phase.VOTING
-                    votingDeadlineMs = android.os.SystemClock.elapsedRealtime() + VOTING_BUDGET_MS
-                }
-                ocrInFlight = true
-                val analyzer = this
-                scope.launch(Dispatchers.Default) {
-                    try {
-                        analyzer.runOcrRound(snapshot, rotationDeg, detCopy)
-                    } finally {
-                        ocrInFlight = false
+                val genSnapshot: Int
+                val skipSlots: Set<Int>
+                synchronized(stateLock) {
+                    if (phase == Phase.DONE) {
+                        // 与超时降级/完成的竞态：已终结的会话不再开轮
+                        genSnapshot = -1
+                        skipSlots = emptySet()
+                    } else {
+                        lockedAngle = det.angleDeg
+                        if (phase == Phase.SCANNING) {
+                            phase = Phase.VOTING
+                            votingDeadlineMs = android.os.SystemClock.elapsedRealtime() + VOTING_BUDGET_MS
+                            anchors = null // 首轮锚定在 OCR 轮启动时重设
+                        }
+                        if (anchors == null) {
+                            anchors = det.group.map {
+                                ((it.left + it.right) / 2f) to ((it.top + it.bottom) / 2f)
+                            }.toTypedArray()
+                        }
+                        genSnapshot = generation
+                        // 已共识槽位不再消耗 OCR 预算（审查确认修复：结构性饥饿）。
+                        // 共识在互斥仲裁下可能易主 —— 每轮重算，易主后槽位自动恢复 OCR。
+                        skipSlots = voting.consensus(anchors!!.indices).keys
+                        ocrInFlight = true
                     }
+                }
+                if (genSnapshot >= 0) {
+                    val analyzer = this
+                    scope.launch(Dispatchers.Default) {
+                        try {
+                            analyzer.runOcrRound(snapshot, rotationDeg, detCopy, genSnapshot, skipSlots)
+                        } finally {
+                            ocrInFlight = false
+                        }
+                    }
+                } else {
+                    snapshot.recycle()
                 }
             }
         } else {
@@ -271,11 +232,35 @@ class LiveRecruitAnalyzer(
         }
     }
 
+    /**
+     * 投票超时降级的统一出口（analyze 线程与 OCR 轮尾部共用）。
+     * 必须在无在飞轮时调用；stateLock 内 check-and-set 保证只出一次结果。
+     */
+    private fun maybeFinalizeTimeout() {
+        if (phase != Phase.VOTING) return
+        if (votingDeadlineMs == 0L) return
+        if (android.os.SystemClock.elapsedRealtime() < votingDeadlineMs) return
+        val tags: List<String>
+        val rounds: Int
+        synchronized(stateLock) {
+            if (phase != Phase.VOTING) return
+            val slots = anchors?.indices ?: (0 until 5)
+            val consensus = voting.consensus(slots)
+            tags = consensus.toSortedMap().values.toList()
+            rounds = voting.rounds
+            phase = Phase.DONE
+        }
+        DebugLog.log("live", "voting budget exhausted, partial=${tags.size} r$rounds")
+        onResult(tags, true, "live-timeout-r$rounds")
+    }
+
     /** 一轮 OCR：旋转对齐 → 逐 chip 单尺度识别 → 投票 → 共识评估 */
     private suspend fun runOcrRound(
         sensorBitmap: Bitmap,
         rotationDegrees: Int,
         det: DeskewedDetection.Deskewed,
+        gen: Int,
+        skipSlots: Set<Int>,
     ) {
         val started = android.os.SystemClock.elapsedRealtime()
         // 变换链所有权规则（避免漏回收/双回收）：
@@ -285,22 +270,16 @@ class LiveRecruitAnalyzer(
         var owner: Bitmap = sensorBitmap
         try {
             if (rotationDegrees != 0) {
-                val m = Matrix().apply { postRotate(rotationDegrees.toFloat()) }
-                val rotated = Bitmap.createBitmap(owner, 0, 0, owner.width, owner.height, m, true)
-                if (rotated !== owner) {
-                    owner.recycle()
-                    owner = rotated
-                }
+                owner = rotateExact(owner, rotationDegrees.toFloat())
             }
             if (det.angleDeg != 0.0) {
+                // 审查确认修复：不用 createBitmap(src,…,matrix) —— 它的输出是
+                // 变换后包围盒且内容带隐式平移，view 坐标裁剪矩形会系统性偏移
+                // 几十到上百像素。旋转进同尺寸画布：view(q) ≡ canvas(q)，零补偿。
                 val m = Matrix().apply {
                     postRotate(det.angleDeg.toFloat(), det.centerX.toFloat(), det.centerY.toFloat())
                 }
-                val rotated = Bitmap.createBitmap(owner, 0, 0, owner.width, owner.height, m, true)
-                if (rotated !== owner) {
-                    owner.recycle()
-                    owner = rotated
-                }
+                owner = rotateIntoCanvas(owner, m)
             }
         } catch (t: Throwable) {
             DebugLog.log("live", "rotate failed: ${t.javaClass.simpleName}")
@@ -317,8 +296,44 @@ class LiveRecruitAnalyzer(
 
         try {
             val now = { android.os.SystemClock.elapsedRealtime() }
-            det.group.forEachIndexed { slot, rect ->
-                if (android.os.SystemClock.elapsedRealtime() >= deadline) return@forEachIndexed
+            // 槽位锚定（审查确认修复）：检出矩形按中心最近邻映射回锁定帧的槽位
+            // 身份。composition 抖动（多/少一个噪声矩形）不再稀释票数。
+            val anchorSet = anchors
+            val maxDist = det.group.map { it.height }.sorted().let {
+                if (it.isEmpty()) 40f else it[it.size / 2] * 1.0f
+            }
+            // (anchorSlot, rect) 工作清单；锚定失败的 chip 本轮不投票（宁可少认）
+            val work = ArrayList<Pair<Int, ChipDetector.IntRect>>()
+            if (anchorSet != null) {
+                val used = HashSet<Int>()
+                for (rect in det.group) {
+                    val cx = (rect.left + rect.right) / 2f
+                    val cy = (rect.top + rect.bottom) / 2f
+                    var bestSlot = -1
+                    var bestD = Float.MAX_VALUE
+                    for ((i, a) in anchorSet.withIndex()) {
+                        if (i in used) continue
+                        val dx = cx - a.first
+                        val dy = cy - a.second
+                        val d = dx * dx + dy * dy
+                        if (d < bestD) { bestD = d; bestSlot = i }
+                    }
+                    if (bestSlot >= 0 && bestD <= maxDist * maxDist) {
+                        used.add(bestSlot)
+                        if (bestSlot !in skipSlots) work.add(bestSlot to rect)
+                    }
+                }
+                // 跨轮轮转起始槽位（审查确认修复：固定升序 + 单调预算 =
+                // 后排槽位结构性饥饿）。已共识槽位上面已剔除。
+                work.sortBy { (it.first + voting.rounds) % anchorSet.size }
+            } else {
+                det.group.forEachIndexed { slot, rect ->
+                    if (slot !in skipSlots) work.add(slot to rect)
+                }
+            }
+
+            for ((slot, rect) in work) {
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) break
                 val safe = ChipDetector.safeCropRect(rect, det.allBoxes)
                 val cropRect = android.graphics.Rect(safe.left, safe.top, safe.right, safe.bottom)
                 val read = buttonOcr.readButtonCandidates(owner, cropRect, now, deadline)
@@ -340,30 +355,83 @@ class LiveRecruitAnalyzer(
             // 污染路径：泄漏给 GC（单次 OCR 帧几百 KB~几 MB，代价远小于 SIGSEGV）
         }
 
-        // 投票与共识评估
-        voting.addRound(slotCands, slotExact)
-        val consensus = voting.consensus(0 until det.group.size)
-        val (doneCount, total) = voting.progress(0 until det.group.size)
-        onProgress(doneCount, total)
-        DebugLog.log(
-            "live",
-            "round#${voting.rounds} consensus=$doneCount/$total cands=$slotCands " +
-                "elapsed=${android.os.SystemClock.elapsedRealtime() - started}ms",
-        )
+        // 投票与共识评估 —— 代际比对（审查确认修复）：
+        // reset() 后完成的陈旧轮整轮丢弃，不得污染新会话的投票簿，
+        // 更不得把新 SCANNING 改写为 DONE。
+        var resultTags: List<String>? = null
+        var resultUncertain = false
+        var resultPath = ""
+        var progressDone = -1
+        var progressTotal = 0
+        synchronized(stateLock) {
+            if (gen != generation) {
+                DebugLog.log("live", "stale round discarded (gen $gen vs $generation)")
+                return@synchronized
+            }
+            if (phase == Phase.DONE) return@synchronized
+            voting.addRound(slotCands, slotExact)
+            val slots = anchors?.indices ?: (0 until det.group.size)
+            val consensus = voting.consensus(slots)
+            val (doneCount, total) = voting.progress(slots)
+            progressDone = doneCount
+            progressTotal = total
+            DebugLog.log(
+                "live",
+                "round#${voting.rounds} consensus=$doneCount/$total cands=$slotCands " +
+                    "elapsed=${android.os.SystemClock.elapsedRealtime() - started}ms",
+            )
 
-        val outOfTime = android.os.SystemClock.elapsedRealtime() >= votingDeadlineMs
-        if (doneCount == total && total > 0) {
-            // 全槽共识：按计划「全部高置信度才自动出结论」
-            val tags = consensus.toSortedMap().values.toList()
-            phase = Phase.DONE
-            onOverlay(emptyList(), true)
-            onResult(tags, false, "live-vote${voting.rounds}")
-        } else if (outOfTime) {
-            // 超时降级：出已共识的部分 + uncertain（计划降级路径第 1 条）
-            val tags = consensus.toSortedMap().values.toList()
-            phase = Phase.DONE
-            onResult(tags, true, "live-timeout-r${voting.rounds}")
+            val outOfTime = android.os.SystemClock.elapsedRealtime() >= votingDeadlineMs
+            if (doneCount == total && total > 0) {
+                // 全槽共识：按计划「全部高置信度才自动出结论」
+                resultTags = consensus.toSortedMap().values.toList()
+                resultUncertain = false
+                resultPath = "live-vote${voting.rounds}"
+                phase = Phase.DONE
+            } else if (outOfTime && votingDeadlineMs != 0L) {
+                // 超时降级：出已共识的部分 + uncertain（计划降级路径第 1 条）
+                resultTags = consensus.toSortedMap().values.toList()
+                resultUncertain = true
+                resultPath = "live-timeout-r${voting.rounds}"
+                phase = Phase.DONE
+            }
         }
+        if (progressDone >= 0) onProgress(progressDone, progressTotal)
+        resultTags?.let { tags ->
+            onOverlay(emptyList(), true)
+            onResult(tags, resultUncertain, resultPath)
+        }
+    }
+
+    /**
+     * 精确 90 倍数旋转：输出尺寸按旋转后宽高互换，无包围盒分数偏移。
+     * 绕中心旋转 + 中心对齐平移 —— 不做象限符号推导（推错一次就是 90° 反向），
+     * 中心点映射到自身是不变量，平移量由新旧中心差直接给出。
+     */
+    private fun rotateExact(src: Bitmap, degrees: Float): Bitmap {
+        val quarter = ((degrees.toInt() % 360) + 360) % 360
+        val swap = quarter == 90 || quarter == 270
+        val w = if (swap) src.height else src.width
+        val h = if (swap) src.width else src.height
+        val out = Bitmap.createBitmap(w, h, src.config ?: Bitmap.Config.ARGB_8888)
+        val m = Matrix().apply {
+            postRotate(degrees, src.width / 2f, src.height / 2f)
+            postTranslate((w - src.width) / 2f, (h - src.height) / 2f)
+        }
+        Canvas(out).drawBitmap(src, m, null)
+        src.recycle()
+        return out
+    }
+
+    /**
+     * 矩阵旋转进同尺寸画布：canvas(q) = src(M⁻¹·q)，与 RotatedRowSource 的
+     * 逆映射采样严格同构 —— view 坐标系的裁剪矩形直接可用，无包围盒补偿。
+     */
+    private fun rotateIntoCanvas(src: Bitmap, m: Matrix): Bitmap {
+        val out = Bitmap.createBitmap(src.width, src.height, src.config ?: Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(src, m, null)
+        src.recycle()
+        return out
     }
 
     companion object {
