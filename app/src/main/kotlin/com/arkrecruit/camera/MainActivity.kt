@@ -33,6 +33,7 @@ import com.arkrecruit.vision.OcrEngine
 import com.arkrecruit.vision.RecruitImagePipeline
 import com.arkrecruit.vision.ScreenshotPipeline
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -186,16 +187,21 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShareIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_SEND) return
-        val uri = if (android.os.Build.VERSION.SDK_INT >= 33) {
+        // EXTRA_STREAM 是外部输入：可能是任何 Parcelable（含其他 App 的异常/恶意构造），
+        // 强转前必须类型判断 —— API 26-32 上非 Uri 直接 ClassCastException 崩溃
+        val raw: Any? = if (android.os.Build.VERSION.SDK_INT >= 33) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
+        val uri = raw as? android.net.Uri
         if (uri != null) {
             // 清掉 extra，避免旋转重建时重复识别
             intent.removeExtra(Intent.EXTRA_STREAM)
             runScreenshotRecognition(uri)
+        } else if (raw != null) {
+            com.arkrecruit.vision.DebugLog.log("share", "EXTRA_STREAM 非 Uri: ${raw.javaClass.name}")
         }
     }
 
@@ -206,15 +212,31 @@ class MainActivity : ComponentActivity() {
             com.arkrecruit.vision.DebugLog.log("screenshot", "import queued (analyzing) uri=$uri")
             return
         }
+        val pipe = screenshotPipeline ?: return
         state.analyzing.value = true
         state.statusLine.value = "读取图片中…"
-        val pipe = screenshotPipeline ?: return
         lifecycleScope.launch {
             val started = SystemClock.elapsedRealtime()
             var safeToRecycle: android.graphics.Bitmap? = null
             try {
-                val decoded = withContext(Dispatchers.Default) {
+                val decodeJob = async(Dispatchers.Default) {
                     ImageLoader.decode(applicationContext, uri)
+                }
+                // 看门狗：阻塞式流解码无法响应取消，用超时竞赛兜底
+                val decoded = kotlinx.coroutines.withTimeoutOrNull(15_000L) { decodeJob.await() }
+                if (decoded == null) {
+                    com.arkrecruit.vision.DebugLog.log("decode", "TIMEOUT 15s uri=$uri —— 流可能卡在云端下载")
+                    // 后台解码若最终完成：产物直接回收，不进流水线（此时结果已无主）
+                    launch(Dispatchers.Default) {
+                        try {
+                            val late = decodeJob.await()
+                            if (late is ImageLoader.DecodeResult.Ok) late.bitmap.recycle()
+                        } catch (_: Throwable) {}
+                    }
+                    state.analyzing.value = false
+                    state.statusLine.value = "读取图片超时（可能是云端照片未下载到本地）—— 请先在相册里打开一次再试"
+                    drainPendingImport()
+                    return@launch
                 }
                 val bitmap = when (decoded) {
                     is ImageLoader.DecodeResult.Ok -> decoded.bitmap
@@ -339,6 +361,7 @@ class MainActivity : ComponentActivity() {
             onError = { msg ->
                 state.analyzing.value = false
                 state.statusLine.value = msg
+                drainPendingImport()
             },
         )
     }

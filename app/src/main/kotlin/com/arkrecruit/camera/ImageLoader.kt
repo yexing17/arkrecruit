@@ -56,10 +56,13 @@ object ImageLoader {
             )
         }
 
-        // 采样率：最长边压到 TARGET_MAX_DIM 附近（inSampleSize 是 2 的幂时最稳）
+        // 采样率：最长边压到 TARGET_MAX_DIM 附近（inSampleSize 是 2 的幂时最稳），
+        // 且总像素不超过 12MP —— 只约束最长边时，接近正方形的巨图（8000x8000）
+        // 采样后仍有 4000x4000=64MB，EXIF 旋转副本再翻倍，低端机直接 OOM
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
         var sample = 1
         while (longest / (sample * 2) >= TARGET_MAX_DIM) sample *= 2
+        while ((bounds.outWidth / sample).toLong() * (bounds.outHeight / sample) > 12_000_000L) sample *= 2
 
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
