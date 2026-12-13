@@ -71,6 +71,7 @@ fun CameraScreen(
     torchOn: Boolean,
     onRequestPermission: () -> Unit,
     onOpenManual: () -> Unit,
+    onOpenGallery: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -139,12 +140,17 @@ fun CameraScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            TextButton(onClick = onTorchToggle, enabled = cameraGranted) {
-                Text(
-                    if (torchOn) "手电 开" else "手电 关",
-                    color = if (torchOn) RecruitColors.Amber else RecruitColors.TextDim,
-                    fontSize = 14.sp,
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = onTorchToggle, enabled = cameraGranted) {
+                    Text(
+                        if (torchOn) "手电 开" else "手电 关",
+                        color = if (torchOn) RecruitColors.Amber else RecruitColors.TextDim,
+                        fontSize = 13.sp,
+                    )
+                }
+                TextButton(onClick = onOpenGallery) {
+                    Text("相册导入", color = RecruitColors.TextDim, fontSize = 13.sp)
+                }
             }
 
             // 快门

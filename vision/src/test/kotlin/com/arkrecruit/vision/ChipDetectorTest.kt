@@ -43,7 +43,7 @@ class ChipDetectorTest {
         // 标签第一行 y=442 x=[636,840,1046]，高 56，宽 ~170（间距 204/206 是「左起点间距」）
         // 第二行 y=530 x=[636,840]
         val chips = mutableListOf<IntRect>()
-        val w = 170
+        val w = 190
         val h = 56
         var x = 636
         for (i in 0 until 3) {
@@ -117,7 +117,7 @@ class ChipDetectorTest {
         // 超细长条（aspect 20 > 7 应过滤）
         c.darkRect(100, 300, 1100, 340)
         // 合格的 chip 形状
-        c.darkRect(636, 442, 806, 498)
+        c.darkRect(636, 442, 836, 498)
         val bars = ChipDetector.findDarkBars(c.toSource())
         assertEquals("只有合格形状的 chip 应被保留: $bars", 1, bars.size)
     }

@@ -1,6 +1,7 @@
 package com.arkrecruit.camera
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.SystemClock
@@ -8,6 +9,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -29,18 +31,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.arkrecruit.vision.OcrEngine
 import com.arkrecruit.vision.RecruitImagePipeline
+import com.arkrecruit.vision.ScreenshotPipeline
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
 /**
- * M0 主 Activity：权限 → CameraX 预览 → 快门拍照 → OCR 识别 → 求解展示。
+ * 主 Activity：
+ *   · 相机路径（M0）：CameraX 预览 → 快门拍照 → 整帧 OCR 流水线
+ *   · 相册路径（M2）：系统相册选图 / 分享到本 App 的截图 → 几何检测截图流水线
  *
- * 设计取舍（M0 技术验证阶段）：
- *  · 按快门识别，不做实时抽帧（v0.2 再加多帧投票）；
- *  · 整帧 OCR + 词典纠错，不做 chip 几何检测（取景框只是视觉引导）；
- *  · 配置变化直接重建，不做状态恢复（M4 再管）。
+ * 截图流水线（几何检测 + 逐 chip 多尺度 OCR）只用于相册导入的游戏截图；
+ * 相机照片有透视和反光，固定阈值不成立，仍走整帧流水线。
  */
 class MainActivity : ComponentActivity() {
 
@@ -52,17 +56,26 @@ class MainActivity : ComponentActivity() {
     private var imageCapture: ImageCapture? = null
     private var camera: androidx.camera.core.Camera? = null
     private var ocrEngine: OcrEngine? = null
-    private var pipeline: RecruitImagePipeline? = null
+    private var cameraPipeline: RecruitImagePipeline? = null
+    private var screenshotPipeline: ScreenshotPipeline? = null
     private val torchOn = mutableStateOf(false)
     private val cameraExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         state.loadData(applicationContext)
-        pipeline = RecruitImagePipeline(state.corrector, engine())
+        cameraPipeline = RecruitImagePipeline(state.corrector, engine())
+        screenshotPipeline = ScreenshotPipeline(state.corrector, engine())
         setContent {
             RecruitApp()
         }
+        // 分享到本 App 的截图（冷启动）
+        handleShareIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShareIntent(intent)
     }
 
     private fun engine(): OcrEngine {
@@ -80,6 +93,13 @@ class MainActivity : ComponentActivity() {
         val permissionLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { granted -> cameraGranted = granted }
+
+        // 系统照片选择器（不需要存储权限）
+        val pickLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.PickVisualMedia()
+        ) { uri ->
+            if (uri != null) runScreenshotRecognition(uri)
+        }
 
         MaterialTheme(colorScheme = darkColorScheme()) {
             // targetSdk 35+ 强制 edge-to-edge，状态栏/导航栏会覆盖内容，这里统一让出
@@ -101,8 +121,78 @@ class MainActivity : ComponentActivity() {
                             permissionLauncher.launch(Manifest.permission.CAMERA)
                         },
                         onOpenManual = { state.manualOpen.value = true },
+                        onOpenGallery = {
+                            pickLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
                     )
                 }
+            }
+        }
+    }
+
+    // ---- 相册导入 / 分享进来（M2） ----
+
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val uri = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (uri != null) {
+            // 清掉 extra，避免旋转重建时重复识别
+            intent.removeExtra(Intent.EXTRA_STREAM)
+            runScreenshotRecognition(uri)
+        }
+    }
+
+    private fun runScreenshotRecognition(uri: android.net.Uri) {
+        if (state.analyzing.value) return
+        state.analyzing.value = true
+        state.statusLine.value = "读取图片中…"
+        val pipe = screenshotPipeline ?: return
+        lifecycleScope.launch {
+            val started = SystemClock.elapsedRealtime()
+            var safeToRecycle: android.graphics.Bitmap? = null
+            try {
+                val bitmap = withContext(Dispatchers.Default) {
+                    ImageLoader.decode(applicationContext, uri)
+                }
+                if (bitmap == null) {
+                    state.analyzing.value = false
+                    state.statusLine.value = "图片解码失败"
+                    return@launch
+                }
+                state.statusLine.value = "识别中…"
+                val result = withContext(Dispatchers.Default) {
+                    pipe.recognize(bitmap)
+                }
+                // 正常返回 = ML Kit 回调已全部结束，回收安全
+                safeToRecycle = bitmap
+                val elapsed = SystemClock.elapsedRealtime() - started
+                val note = result.note
+                state.onRecognized(
+                    result.tags,
+                    result.uncertain,
+                    "screenshot:${result.passPath}",
+                    elapsed,
+                )
+                if (note != null && result.tags.isEmpty()) {
+                    state.statusLine.value = "$note —— 可改用手动输入"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "screenshot recognize failed", e)
+                state.analyzing.value = false
+                state.statusLine.value = "识别失败：${e.message} —— 可改用手动输入"
+            } finally {
+                safeToRecycle?.recycle()
             }
         }
     }
@@ -162,7 +252,7 @@ class MainActivity : ComponentActivity() {
         torchOn.value = next
     }
 
-    // ---- 拍照 + 识别 ----
+    // ---- 拍照 + 识别（相机路径，M0） ----
 
     private fun capture() {
         val capture = imageCapture ?: return
@@ -184,7 +274,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runRecognition(bitmap: android.graphics.Bitmap) {
-        val pipe = pipeline ?: return
+        val pipe = cameraPipeline ?: return
         state.statusLine.value = "识别中…"
         lifecycleScope.launch {
             val started = SystemClock.elapsedRealtime()
@@ -192,7 +282,6 @@ class MainActivity : ComponentActivity() {
             // 协程被取消（如识别中退出 Activity）时回调可能仍在 native 层读这块内存，
             // 此时 recycle 会 SIGSEGV —— 参考项目用真实崩溃换来的教训。
             // 取消路径干脆不回收，交给 GC（几十 MB 的代价远小于崩溃）。
-            // 取消协程时 ML Kit 回调可能还在跑，绝不能回收；其余路径回调都已结束
             var safeToRecycle = false
             try {
                 // OCR 是 CPU 密集 + native 调用，放 Default 线程池
@@ -203,7 +292,7 @@ class MainActivity : ComponentActivity() {
                 val elapsed = SystemClock.elapsedRealtime() - started
                 val tags = result.tags.map { it.tag }
                 state.onRecognized(tags, result.uncertain, result.passPath, elapsed)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 // ML Kit 可能仍在 native 层读这块内存 —— 不回收，交 GC
                 throw e
             } catch (e: Exception) {
