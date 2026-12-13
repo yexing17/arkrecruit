@@ -4,7 +4,10 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,6 +76,9 @@ fun CameraScreen(
     onOpenManual: () -> Unit,
     onOpenGallery: () -> Unit,
     onExportLog: () -> Unit,
+    onCorrect: () -> Unit,
+    /** 预览内容的宽高比（宽/高，竖屏下 <1）；null 时用 3:4 默认 */
+    previewAspect: Float,
 ) {
     Column(
         modifier = Modifier
@@ -80,19 +86,31 @@ fun CameraScreen(
             .background(RecruitColors.Bg),
     ) {
         // ---- 相机预览区 ----
+        // 容器按预览内容的宽高比约束 + FIT_CENTER：内容完整填充容器、无 letterbox，
+        // 取景框在容器里的归一化位置 == 在照片里的归一化位置，
+        // 拍照后按同一归一化矩形裁切即「所见即所得」（M3 取景框契约）。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
+            contentAlignment = Alignment.Center,
         ) {
             if (cameraGranted) {
-                AndroidView(
-                    factory = { ctx ->
-                        PreviewView(ctx).also { onPreviewView(it) }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                ViewfinderOverlay(Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(previewAspect),
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).apply {
+                                scaleType = PreviewView.ScaleType.FIT_CENTER
+                            }.also { onPreviewView(it) }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    ViewfinderOverlay(Modifier.fillMaxSize())
+                }
             } else {
                 Column(
                     modifier = Modifier
@@ -191,34 +209,54 @@ fun CameraScreen(
                 .fillMaxWidth()
                 .height(260.dp)
                 .background(RecruitColors.Panel),
+            onCorrect = onCorrect,
         )
     }
 }
 
-/** 取景框提示（M0 只是视觉引导，不参与几何检测） */
+/**
+ * 取景框（M3）：归一化位置与 CameraBandPipeline.BandSpec.DEFAULT 严格一致 ——
+ * 这里是「所见」，拍照后按同一矩形裁切是「所得」，两者必须逐像素对应。
+ * 框内画两行参考线（标签 3+2 两行布局），帮用户一次对齐。
+ */
 @Composable
 fun ViewfinderOverlay(modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    val band = com.arkrecruit.vision.CameraBandPipeline.BandSpec.DEFAULT
+    BoxWithConstraints(modifier = modifier) {
+        val W = maxWidth
+        val H = maxHeight
+        val bandW = W * (band.right - band.left)
+        val bandH = H * (band.bottom - band.top)
+        val offX = W * band.left
+        val offY = H * band.top
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .height(200.dp)
-                .border(2.dp, Color(0x66FFB020), RoundedCornerShape(8.dp)),
+                .offset(x = offX, y = offY)
+                .size(bandW, bandH)
+                .border(2.dp, Color(0x99FFB020), RoundedCornerShape(8.dp)),
         ) {
+            // 两行参考线：把带子按标签两行布局大致三分
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .align(Alignment.Center)
+                    .background(Color(0x33FFB020)),
+            )
             Text(
-                "把 5 个标签框在这里",
-                color = Color(0x99FFB020),
+                "两行标签对齐进框",
+                color = Color(0xCCFFB020),
                 fontSize = 12.sp,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 4.dp),
+                    .padding(top = 3.dp),
             )
         }
     }
 }
 
 @Composable
-fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier) {
+fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier, onCorrect: () -> Unit = {}) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -247,6 +285,13 @@ fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier) {
                     color = RecruitColors.Warn,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            TextButton(onClick = onCorrect) {
+                Text(
+                    "修正标签",
+                    color = RecruitColors.Amber,
+                    fontSize = 12.sp,
                 )
             }
             Spacer(Modifier.height(8.dp))

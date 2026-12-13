@@ -29,8 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.arkrecruit.vision.CameraBandPipeline
 import com.arkrecruit.vision.OcrEngine
-import com.arkrecruit.vision.RecruitImagePipeline
 import com.arkrecruit.vision.ScreenshotPipeline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -76,9 +76,11 @@ class MainActivity : ComponentActivity() {
     private val state = RecruitState()
     private var imageCapture: ImageCapture? = null
     private var camera: androidx.camera.core.Camera? = null
-    private var cameraPipeline: RecruitImagePipeline? = null
+    private var cameraPipeline: CameraBandPipeline? = null
     private var screenshotPipeline: ScreenshotPipeline? = null
     private val torchOn = mutableStateOf(false)
+    /** 预览/拍照内容的宽高比（宽/高，竖屏下 <1）。FIT_CENTER + 容器约束的所见即所得契约依赖它 */
+    private val previewAspect = mutableStateOf(0.75f)
     private val cameraExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     /** 识别进行中到来的导入请求 —— 排队而非静默丢弃（真机反馈：用户以为图没选上） */
@@ -89,7 +91,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LogExporter.init(applicationContext)
         state.loadData(applicationContext)
-        cameraPipeline = RecruitImagePipeline(state.corrector, engine())
+        cameraPipeline = CameraBandPipeline(state.corrector, engine())
         screenshotPipeline = ScreenshotPipeline(state.corrector, engine())
         com.arkrecruit.vision.DebugLog.log("boot", "data=${state.dataInfo.value.ifEmpty { state.dataError.value ?: "?" }}")
         setContent {
@@ -153,6 +155,13 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                         onExportLog = { shareDebugLog() },
+                        onCorrect = {
+                            // 修正：手动输入预填已识别标签，用户只需增删错的
+                            state.manualSelected.clear()
+                            state.manualSelected.addAll(state.recognizedTags.value)
+                            state.manualOpen.value = true
+                        },
+                        previewAspect = previewAspect.value,
                     )
                 }
             }
@@ -316,6 +325,13 @@ class MainActivity : ComponentActivity() {
                     capture,
                 )
                 imageCapture = capture
+                // 竖屏下预览被旋转 90°：内容是竖长的，宽高比 = 短边/长边
+                preview.resolutionInfo?.resolution?.let { res ->
+                    val short = minOf(res.width, res.height).toFloat()
+                    val long = maxOf(res.width, res.height).toFloat()
+                    previewAspect.value = short / long
+                    com.arkrecruit.vision.DebugLog.log("camera", "preview ${res.width}x${res.height} aspect=${previewAspect.value}")
+                }
                 setupTapToFocus(previewView)
             } catch (e: Exception) {
                 Log.e(TAG, "camera bind failed", e)
@@ -385,12 +401,12 @@ class MainActivity : ComponentActivity() {
                 // native 可能仍在读这块内存（srcMayBeInUse），回收权交给 GC
                 safeToRecycle = !result.srcMayBeInUse
                 val elapsed = SystemClock.elapsedRealtime() - started
-                val tags = result.tags.map { it.tag }
+                val tags = result.tags  // CameraBandPipeline 直接返回标签字符串
                 com.arkrecruit.vision.DebugLog.log(
                     "camera",
-                    "done tags=$tags uncertain=${result.uncertain} path=${result.passPath} " +
-                        "tainted=${result.srcMayBeInUse} note=${result.note} " +
-                        "size=${bitmap.width}x${bitmap.height} elapsed=${elapsed}ms",
+                    "done tags=$tags group=${result.groupSize} uncertain=${result.uncertain} path=${result.passPath} " +
+                        "thr=${result.threshold} tainted=${result.srcMayBeInUse} note=${result.note} " +
+                        "cands=${result.chipCandidates} size=${bitmap.width}x${bitmap.height} elapsed=${elapsed}ms",
                 )
                 state.onRecognized(tags, result.uncertain, result.passPath, elapsed)
                 if (tags.isEmpty() && result.note != null) {

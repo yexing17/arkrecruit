@@ -64,13 +64,17 @@ object ChipDetector {
     /**
      * 找深色长条（标签按钮的原始候选）。
      *
-     * 流程：短边降采样到 ~320 → 亮度 <95 二值化 → 4 连通便域 →
+     * 流程：短边降采样到 ~320 → 亮度 <luminanceThreshold 二值化 → 4 连通便域 →
      * 宽高/长宽比/填充率过滤 → 重叠去重 → 行排序。
      *
      * 阈值全部按短边比例（参考项目 2026-10-30 修复：横屏按宽度采样会把按钮
      * 压得只剩 20px 被误杀）。JNI 行读取优化（v2.9.1）由 RowSource 天然达成。
+     *
+     * @param luminanceThreshold 二值化亮度阈值。截图路径固定 95（参考实测口径）；
+     *   相机路径用 [adaptiveLuminanceThreshold] 的 Otsu 自适应值 —— 固定阈值在
+     *   暖光/反光下要么整片误判为深色、要么漏掉按钮。
      */
-    fun findDarkBars(src: RowSource): List<IntRect> {
+    fun findDarkBars(src: RowSource, luminanceThreshold: Int = 95): List<IntRect> {
         val W = src.width
         val H = src.height
         // 采样率按短边算：保证横竖屏下按钮在采样图上的像素尺寸一致，阈值才有可比性
@@ -91,7 +95,7 @@ object ChipDetector {
                 val r = (p shr 16) and 0xFF
                 val g = (p shr 8) and 0xFF
                 val b = p and 0xFF
-                dark[base + x] = (r * 299 + g * 587 + b * 114) / 1000 < 95
+                dark[base + x] = (r * 299 + g * 587 + b * 114) / 1000 < luminanceThreshold
             }
         }
 
@@ -168,6 +172,82 @@ object ChipDetector {
             if (!dup) kept.add(a)
         }
         return kept.sortedWith(compareBy({ it.top / 40 }, { it.left }))
+    }
+
+    /**
+     * 相机画面的自适应二值化阈值（Otsu 类间方差最大化 + 上下限钳制）。
+     *
+     * 截图的固定 95 阈值在相机画面不成立：暖光下整张图亮度偏高，95 会把按钮
+     * 连同背景一起判亮（漏检）；反光/暗光下 95 又可能把整片背景判暗（误判）。
+     * Otsu 利用「深灰按钮 vs 亮底/环境」天然的双峰分布自动找分割点。
+     *
+     * 钳制 [60, 160] 的理由：
+     *   下限 60 —— 画面整体很暗时 Otsu 可能给出 20~40，按钮和阴影粘连成块；
+     *   上限 160 —— 强光/暖光下 Otsu 可能冲到 200+，把反光高光也判成深色。
+     *
+     * 采样口径与 findDarkBars 相同（短边 ~320 网格），保证阈值与二值化输入一致。
+     * JVM 可测：输入是 RowSource，不依赖 android.graphics。
+     */
+    fun adaptiveLuminanceThreshold(src: RowSource): Int {
+        val W = src.width
+        val H = src.height
+        val shortPx = minOf(W, H)
+        val sw = maxOf(1, shortPx / 320)
+        val mw = maxOf(1, W / sw)
+        val mh = maxOf(1, H / sw)
+
+        val hist = IntArray(256)
+        val row = IntArray(W)
+        var total = 0
+        for (y in 0 until mh) {
+            val sy = minOf(y * sw, H - 1)
+            src.readRow(sy, row)
+            for (x in 0 until mw) {
+                val sx = minOf(x * sw, W - 1)
+                val p = row[sx]
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                hist[(r * 299 + g * 587 + b * 114) / 1000]++
+                total++
+            }
+        }
+        if (total == 0) return 95
+
+        // Otsu：遍历分割点，最大化类间方差 σ² = w0·w1·(μ0-μ1)²
+        //
+        // 注意「最大方差平台」问题：按钮/背景都是低噪声的窄峰时，
+        // 两峰之间的所有分割点给出完全相同的最大方差。若取第一个最大点，
+        // 阈值会落在按钮峰值本身 —— 配合二值化的严格小于比较，按钮整片漏检。
+        // 正确做法：取最大方差区间的中点，保证阈值严格落在两类之间。
+        var sumAll = 0.0
+        for (i in 0 until 256) sumAll += i * hist[i]
+        var sumB = 0.0
+        var wB = 0
+        var bestVar = -1.0
+        var firstBest = -1
+        var lastBest = -1
+        for (t in 0 until 256) {
+            wB += hist[t]
+            if (wB == 0) continue
+            val wF = total - wB
+            if (wF == 0) break
+            sumB += t * hist[t]
+            val mB = sumB / wB
+            val mF = (sumAll - sumB) / wF
+            val v = wB.toDouble() * wF * (mB - mF) * (mB - mF)
+            if (v > bestVar * 1.0001) {
+                // 明显更优：重开区间（留 0.01% 余量抗浮点抖动）
+                bestVar = v
+                firstBest = t
+                lastBest = t
+            } else if (firstBest >= 0 && v >= bestVar * 0.9999) {
+                // 与最优持平：扩展平台区间
+                lastBest = t
+            }
+        }
+        val bestT = if (firstBest >= 0) (firstBest + lastBest + 1) / 2 else 95
+        return bestT.coerceIn(60, 160)
     }
 
     /**

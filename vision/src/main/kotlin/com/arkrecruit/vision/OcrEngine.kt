@@ -93,17 +93,29 @@ class OcrEngine : Closeable {
         val result: Text? = try {
             withTimeoutOrNull(timeoutMs) {
                 suspendCancellableCoroutine<Text?> { cont ->
-                    try {
+                    // 关键安全区分（审查发现）：process() 一旦返回 Task，native 推理已在途，
+                    // 此后注册监听器链上若抛异常，任务仍在跑、仍可能读 bitmap ——
+                    // 绝不能按「失败=回调已结束=回收安全」分类，否则调用方 recycle 即 SIGSEGV。
+                    // 所以：提交前的异常 = 失败（未提交，回收安全）；
+                    //       提交后的任何异常 = 按超时同类的「状态未知」处理（不可回收）。
+                    val task = try {
                         recognizer.process(image)
-                            .addOnSuccessListener(DIRECT_EXECUTOR) { cont.resume(it) }
+                    } catch (t: Throwable) {
+                        failure = t.javaClass.simpleName + ": " + t.message
+                        cont.resume(null)
+                        return@suspendCancellableCoroutine
+                    }
+                    try {
+                        task.addOnSuccessListener(DIRECT_EXECUTOR) { cont.resume(it) }
                             .addOnFailureListener(DIRECT_EXECUTOR) { e ->
                                 failure = e.javaClass.simpleName + ": " + e.message
                                 cont.resume(null)
                             }
-                    } catch (t: Throwable) {
-                        // process() 提交本身失败（ML Kit 内部状态异常等）—— 容错，不抛出
-                        failure = t.javaClass.simpleName + ": " + t.message
-                        cont.resume(null)
+                    } catch (_: Throwable) {
+                        // 任务已在途但监听器没挂上：结果永远回不来。
+                        // 不 resume、不设 failure —— 让 withTimeoutOrNull 按超时收尾
+                        // （result==null 且 failure==null → timedOut=true，回收不安全），
+                        // 这正是本场景的正确分类。
                     }
                 }
             }

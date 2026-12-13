@@ -67,7 +67,11 @@ object CameraCapture {
     private fun rotate(src: Bitmap, degrees: Int): Bitmap {
         if (degrees == 0) return src
         val m = Matrix().apply { postRotate(degrees.toFloat()) }
-        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        // 原图从未提交给 ML Kit（只有返回值会进流水线），回收零风险；
+        // 50MP 解码图上百 MB，挂着整个 OCR 时长是 OOM 温床（审查确认项）
+        if (rotated !== src) src.recycle()
+        return rotated
     }
 
     /** 主线程 executor 的便捷获取（仅用于接回调） */

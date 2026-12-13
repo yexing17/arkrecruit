@@ -92,12 +92,16 @@ object ImageLoader {
                     ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
                     ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
                     ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
+                    // 推导（EXIF spec + Android Matrix post-concat 语义）：
+                    //   5 TRANSPOSE = 主对角线转置 [0 1;1 0] = FlipH∘R90cw → rotate(90) 后 flipH
+                    //   7 TRANSVERSE = 反对角线 [0 -1;-1 0] = FlipH∘R90ccw → rotate(-90) 后 flipH
+                    // postScale 是 post-concat（S·M），后写的变换后作用 —— 顺序不能反
                     ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
-                        postRotate(-90f)
+                        postRotate(90f)
                         postScale(-1f, 1f)
                     }
                     ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
-                        postRotate(90f)
+                        postRotate(-90f)
                         postScale(-1f, 1f)
                     }
                     else -> null

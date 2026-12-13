@@ -27,8 +27,17 @@ object LogExporter {
     private var oldFile: File? = null
     private val writeLock = Any()
 
-    /** 进程启动时调用：安装文件 sink + 未捕获异常拦截 + 写设备信息头 */
+    /** config change 重建 Activity 会重复 onCreate —— handler 链不能层层自我包裹 */
+    @Volatile
+    private var installed = false
+
+    /** 进程启动时调用：安装文件 sink + 未捕获异常拦截 + 写设备信息头（幂等） */
     fun init(context: Context) {
+        if (installed) return
+        synchronized(this) {
+            if (installed) return
+            installed = true
+        }
         try {
             val dir = File(context.filesDir, "logs").apply { mkdirs() }
             logFile = File(dir, "debug.log")
