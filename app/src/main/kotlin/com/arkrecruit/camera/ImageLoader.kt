@@ -76,24 +76,36 @@ object ImageLoader {
             "像素解码失败（$mime ${bounds.outWidth}x${bounds.outHeight}）—— 图片可能损坏或为不支持的编码",
         )
 
-        // EXIF 旋转（读不出方向按 0 处理，不影响主流程）
-        val rotation = try {
+        // EXIF 方向校正：8 种方向都要处理。翻转类（镜像文字）不校正的话
+        // ML Kit 对镜像中文识别率趋近于零，TRANSPOSE/TRANSVERSE 还叠加旋转。
+        // 变换矩阵按 ExifInterface 文档口径：TRANSPOSE=逆时针90°+水平翻转，
+        // TRANSVERSE=顺时针90°+水平翻转。
+        val matrix = try {
             resolver.openInputStream(uri)?.use { input ->
                 val exif = ExifInterface(input)
                 when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                    else -> 0
+                    ExifInterface.ORIENTATION_ROTATE_90 -> Matrix().apply { postRotate(90f) }
+                    ExifInterface.ORIENTATION_ROTATE_180 -> Matrix().apply { postRotate(180f) }
+                    ExifInterface.ORIENTATION_ROTATE_270 -> Matrix().apply { postRotate(270f) }
+                    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> Matrix().apply { postScale(-1f, 1f) }
+                    ExifInterface.ORIENTATION_FLIP_VERTICAL -> Matrix().apply { postScale(1f, -1f) }
+                    ExifInterface.ORIENTATION_TRANSPOSE -> Matrix().apply {
+                        postRotate(-90f)
+                        postScale(-1f, 1f)
+                    }
+                    ExifInterface.ORIENTATION_TRANSVERSE -> Matrix().apply {
+                        postRotate(90f)
+                        postScale(-1f, 1f)
+                    }
+                    else -> null
                 }
-            } ?: 0
+            }
         } catch (_: Throwable) {
-            0
+            null  // 读不出方向按原样处理，不影响主流程
         }
 
-        if (rotation == 0) return DecodeResult.Ok(raw)
-        val m = Matrix().apply { postRotate(rotation.toFloat()) }
-        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        if (matrix == null) return DecodeResult.Ok(raw)
+        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
         if (rotated !== raw) raw.recycle()
         return DecodeResult.Ok(rotated)
     }

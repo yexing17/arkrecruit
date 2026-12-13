@@ -50,22 +50,47 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+
+        /**
+         * 进程级共享识别器（对齐参考项目 v2.9.2 的明确设计：进程存活期间绝不 close）。
+         *
+         * 为什么不能 close：协程取消并不停止已提交的 ML Kit 任务 —— native 推理
+         * 仍持有 bitmap 在后台跑（这正是"宁泄漏不回收"契约存在的原因）。close()
+         * 释放 native 资源与 in-flight 推理形成竞争，最坏情况是没有 Java 堆栈的
+         * SIGSEGV。ML Kit 未文档化 close 时存在 in-flight 任务是安全的，
+         * 参考项目因此选择永不 close（进程退出时系统回收），我们也一样。
+         *
+         * 进程级单例同时解决了 Activity 重建（深色模式切换等 config change）
+         * 反复创建识别器的内存膨胀 —— 中文模型会话初始化每次要几百毫秒。
+         */
+        @Volatile
+        private var sharedOcrEngine: OcrEngine? = null
+
+        private fun sharedEngine(): OcrEngine =
+            sharedOcrEngine ?: synchronized(this) {
+                sharedOcrEngine ?: OcrEngine().also { sharedOcrEngine = it }
+            }
     }
 
     private val state = RecruitState()
     private var imageCapture: ImageCapture? = null
     private var camera: androidx.camera.core.Camera? = null
-    private var ocrEngine: OcrEngine? = null
     private var cameraPipeline: RecruitImagePipeline? = null
     private var screenshotPipeline: ScreenshotPipeline? = null
     private val torchOn = mutableStateOf(false)
     private val cameraExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
 
+    /** 识别进行中到来的导入请求 —— 排队而非静默丢弃（真机反馈：用户以为图没选上） */
+    @Volatile
+    private var pendingImport: android.net.Uri? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        LogExporter.init(applicationContext)
         state.loadData(applicationContext)
         cameraPipeline = RecruitImagePipeline(state.corrector, engine())
         screenshotPipeline = ScreenshotPipeline(state.corrector, engine())
+        com.arkrecruit.vision.DebugLog.log("boot", "data=${state.dataInfo.value.ifEmpty { state.dataError.value ?: "?" }}")
         setContent {
             RecruitApp()
         }
@@ -78,9 +103,7 @@ class MainActivity : ComponentActivity() {
         handleShareIntent(intent)
     }
 
-    private fun engine(): OcrEngine {
-        return ocrEngine ?: OcrEngine().also { ocrEngine = it }
-    }
+    private fun engine(): OcrEngine = sharedEngine()
 
     @androidx.compose.runtime.Composable
     private fun RecruitApp() {
@@ -128,9 +151,34 @@ class MainActivity : ComponentActivity() {
                                 )
                             )
                         },
+                        onExportLog = { shareDebugLog() },
                     )
                 }
             }
+        }
+    }
+
+    /** 上一轮识别结束后：若期间有新图排队，立即接续处理（只保留最新一张，防连点积压） */
+    private fun drainPendingImport() {
+        val uri = pendingImport ?: return
+        pendingImport = null
+        com.arkrecruit.vision.DebugLog.log("screenshot", "processing queued import uri=$uri")
+        runScreenshotRecognition(uri)
+    }
+
+    // ---- 调试日志导出 ----
+
+    private fun shareDebugLog() {
+        val intent = LogExporter.buildShareIntent(applicationContext)
+        if (intent == null) {
+            state.statusLine.value = "还没有日志可导出"
+            return
+        }
+        try {
+            startActivity(Intent.createChooser(intent, "发送调试日志"))
+            com.arkrecruit.vision.DebugLog.log("log", "用户导出了调试日志")
+        } catch (e: Exception) {
+            state.statusLine.value = "日志导出失败：${e.message}"
         }
     }
 
@@ -152,7 +200,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runScreenshotRecognition(uri: android.net.Uri) {
-        if (state.analyzing.value) return
+        if (state.analyzing.value) {
+            pendingImport = uri
+            state.statusLine.value = "正在识别上一张，完成后自动处理新图…"
+            com.arkrecruit.vision.DebugLog.log("screenshot", "import queued (analyzing) uri=$uri")
+            return
+        }
         state.analyzing.value = true
         state.statusLine.value = "读取图片中…"
         val pipe = screenshotPipeline ?: return
@@ -166,15 +219,24 @@ class MainActivity : ComponentActivity() {
                 val bitmap = when (decoded) {
                     is ImageLoader.DecodeResult.Ok -> decoded.bitmap
                     is ImageLoader.DecodeResult.Fail -> {
+                        com.arkrecruit.vision.DebugLog.log("decode", "FAIL ${decoded.stage}: ${decoded.detail} uri=$uri")
                         state.analyzing.value = false
                         state.statusLine.value = "图片解码失败：${decoded.detail}"
+                        drainPendingImport()
                         return@launch
                     }
                 }
+                com.arkrecruit.vision.DebugLog.log("decode", "OK ${bitmap.width}x${bitmap.height} uri=$uri")
                 state.statusLine.value = "识别中…"
                 val result = withContext(Dispatchers.Default) {
                     pipe.recognize(bitmap)
                 }
+                com.arkrecruit.vision.DebugLog.log(
+                    "screenshot",
+                    "done tags=${result.tags} slots=${result.slots} uncertain=${result.uncertain} " +
+                        "path=${result.passPath} tainted=${result.srcMayBeInUse} note=${result.note} " +
+                        "cands=${result.chipCandidates} elapsed=${SystemClock.elapsedRealtime() - started}ms",
+                )
                 // 流水线正常返回 = 所有已完成的 OCR 回调已结束；
                 // 但若有超时且 src 可能被占用，回收权仍不在我们手里（参考 srcMayBeInUse 契约）
                 if (!result.srcMayBeInUse) safeToRecycle = bitmap
@@ -189,12 +251,16 @@ class MainActivity : ComponentActivity() {
                 if (note != null && result.tags.isEmpty()) {
                     state.statusLine.value = "$note —— 可改用手动输入"
                 }
+                drainPendingImport()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "screenshot recognize failed", e)
+            } catch (t: Throwable) {
+                // 连 Error 一起兜（大图解码/中间位图分配 OOM）：降级为提示而非闪退
+                Log.e(TAG, "screenshot recognize failed", t)
+                com.arkrecruit.vision.DebugLog.log("screenshot", "CRASH-path ${t.javaClass.simpleName}: ${t.message}")
                 state.analyzing.value = false
-                state.statusLine.value = "识别失败：${e.message} —— 可改用手动输入"
+                state.statusLine.value = "识别失败：${t.javaClass.simpleName}: ${t.message} —— 可改用手动输入"
+                drainPendingImport()
             } finally {
                 safeToRecycle?.recycle()
             }
@@ -297,18 +363,28 @@ class MainActivity : ComponentActivity() {
                 safeToRecycle = !result.srcMayBeInUse
                 val elapsed = SystemClock.elapsedRealtime() - started
                 val tags = result.tags.map { it.tag }
+                com.arkrecruit.vision.DebugLog.log(
+                    "camera",
+                    "done tags=$tags uncertain=${result.uncertain} path=${result.passPath} " +
+                        "tainted=${result.srcMayBeInUse} note=${result.note} " +
+                        "size=${bitmap.width}x${bitmap.height} elapsed=${elapsed}ms",
+                )
                 state.onRecognized(tags, result.uncertain, result.passPath, elapsed)
                 if (tags.isEmpty() && result.note != null) {
                     state.statusLine.value = "${result.note} —— 可改用手动输入"
                 }
+                drainPendingImport()
             } catch (e: CancellationException) {
                 // ML Kit 可能仍在 native 层读这块内存 —— 不回收，交 GC
                 throw e
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
                 // 异常路径无法确定 native 是否仍在读图 —— 与超时同样处理：不回收，交 GC
-                Log.e(TAG, "recognize failed", e)
+                // 连 Error 一起兜（OOM），降级为提示而非闪退
+                Log.e(TAG, "recognize failed", t)
+                com.arkrecruit.vision.DebugLog.log("camera", "CRASH-path ${t.javaClass.simpleName}: ${t.message}")
                 state.analyzing.value = false
-                state.statusLine.value = "识别失败：${e.message} —— 可改用手动输入"
+                state.statusLine.value = "识别失败：${t.javaClass.simpleName}: ${t.message} —— 可改用手动输入"
+                drainPendingImport()
             } finally {
                 if (safeToRecycle) bitmap.recycle()
             }
@@ -318,7 +394,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         cameraExecutor.shutdown()
-        ocrEngine?.close()
-        ocrEngine = null
+        // 注意：绝不 close 共享 OCR 引擎 —— in-flight 的 native 推理与 close 竞争会 SIGSEGV
+        // （参考项目 v2.9.2 设计，见 companion object 注释）
     }
 }

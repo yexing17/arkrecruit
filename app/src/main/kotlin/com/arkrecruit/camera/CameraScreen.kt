@@ -72,6 +72,7 @@ fun CameraScreen(
     onRequestPermission: () -> Unit,
     onOpenManual: () -> Unit,
     onOpenGallery: () -> Unit,
+    onExportLog: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -173,8 +174,13 @@ fun CameraScreen(
                 ) {}
             }
 
-            TextButton(onClick = onOpenManual) {
-                Text("手动输入", color = RecruitColors.TextDim, fontSize = 14.sp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                TextButton(onClick = onOpenManual) {
+                    Text("手动输入", color = RecruitColors.TextDim, fontSize = 13.sp)
+                }
+                TextButton(onClick = onExportLog) {
+                    Text("日志导出", color = RecruitColors.TextDim, fontSize = 13.sp)
+                }
             }
         }
 

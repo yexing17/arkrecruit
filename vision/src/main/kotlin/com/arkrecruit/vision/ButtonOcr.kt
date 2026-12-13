@@ -181,6 +181,12 @@ class ButtonOcr(
             done = !attempt.timedOut
             if (attempt.failure != null) lastFailure = attempt.failure
             val text = attempt.output?.joinedText?.ifEmpty { null }
+            DebugLog.log(
+                "chipOcr",
+                "scale=$scale enhance=$enhance timeout=${timeoutMs}ms " +
+                    (if (attempt.timedOut) "TIMEOUT" else if (attempt.failure != null) "FAIL(${attempt.failure})" else "ok") +
+                    " raw=" + (text?.let { DebugLog.truncate(it.replace("\n", "⏎")) } ?: "null"),
+            )
             // 超时且提交图就是 src 本身的视图 → 源图可能被 native 占用
             val tainted = attempt.timedOut && cropIsSrc
             return ScaledOcr(text, tainted)

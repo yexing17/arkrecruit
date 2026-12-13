@@ -41,9 +41,10 @@ object CameraCapture {
                     }
                     val rotated = rotate(bitmap, image.imageInfo.rotationDegrees)
                     onBitmap(rotated)
-                } catch (e: Exception) {
-                    Log.e(TAG, "decode failed", e)
-                    onError("照片处理失败：${e.message}")
+                } catch (t: Throwable) {
+                    // OOM 是 Error 不是 Exception —— 大照片解码/旋转分配失败也必须降级为提示而非闪退
+                    Log.e(TAG, "decode failed", t)
+                    onError("照片处理失败：${t.javaClass.simpleName}: ${t.message}")
                 } finally {
                     image.close()
                 }

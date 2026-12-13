@@ -58,6 +58,11 @@ class ScreenshotPipeline(
         val rows = BitmapRowSource(src)
         val boxes = ChipDetector.findDarkBars(rows)
         val group = ChipDetector.pickTagGroup(boxes)
+        DebugLog.log(
+            "geometry",
+            "src=${src.width}x${src.height} bars=${boxes.size} group=${group.size} " +
+                "rects=${group.joinToString(";") { "${it.left},${it.top}-${it.right},${it.bottom}" }}",
+        )
 
         val buttonOcr = ButtonOcr(engine, corrector)
         val cands = ArrayList<List<String>>()
