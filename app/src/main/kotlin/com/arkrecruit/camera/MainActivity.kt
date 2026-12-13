@@ -160,20 +160,24 @@ class MainActivity : ComponentActivity() {
             val started = SystemClock.elapsedRealtime()
             var safeToRecycle: android.graphics.Bitmap? = null
             try {
-                val bitmap = withContext(Dispatchers.Default) {
+                val decoded = withContext(Dispatchers.Default) {
                     ImageLoader.decode(applicationContext, uri)
                 }
-                if (bitmap == null) {
-                    state.analyzing.value = false
-                    state.statusLine.value = "图片解码失败"
-                    return@launch
+                val bitmap = when (decoded) {
+                    is ImageLoader.DecodeResult.Ok -> decoded.bitmap
+                    is ImageLoader.DecodeResult.Fail -> {
+                        state.analyzing.value = false
+                        state.statusLine.value = "图片解码失败：${decoded.detail}"
+                        return@launch
+                    }
                 }
                 state.statusLine.value = "识别中…"
                 val result = withContext(Dispatchers.Default) {
                     pipe.recognize(bitmap)
                 }
-                // 正常返回 = ML Kit 回调已全部结束，回收安全
-                safeToRecycle = bitmap
+                // 流水线正常返回 = 所有已完成的 OCR 回调已结束；
+                // 但若有超时且 src 可能被占用，回收权仍不在我们手里（参考 srcMayBeInUse 契约）
+                if (!result.srcMayBeInUse) safeToRecycle = bitmap
                 val elapsed = SystemClock.elapsedRealtime() - started
                 val note = result.note
                 state.onRecognized(
@@ -288,16 +292,20 @@ class MainActivity : ComponentActivity() {
                 val result = withContext(Dispatchers.Default) {
                     pipe.recognize(bitmap)
                 }
-                safeToRecycle = true
+                // 正常返回 = 已完成的回调都结束了；但有超时且提交过原图时，
+                // native 可能仍在读这块内存（srcMayBeInUse），回收权交给 GC
+                safeToRecycle = !result.srcMayBeInUse
                 val elapsed = SystemClock.elapsedRealtime() - started
                 val tags = result.tags.map { it.tag }
                 state.onRecognized(tags, result.uncertain, result.passPath, elapsed)
+                if (tags.isEmpty() && result.note != null) {
+                    state.statusLine.value = "${result.note} —— 可改用手动输入"
+                }
             } catch (e: CancellationException) {
                 // ML Kit 可能仍在 native 层读这块内存 —— 不回收，交 GC
                 throw e
             } catch (e: Exception) {
-                // ML Kit 以失败告终 = 回调已结束，回收安全
-                safeToRecycle = true
+                // 异常路径无法确定 native 是否仍在读图 —— 与超时同样处理：不回收，交 GC
                 Log.e(TAG, "recognize failed", e)
                 state.analyzing.value = false
                 state.statusLine.value = "识别失败：${e.message} —— 可改用手动输入"

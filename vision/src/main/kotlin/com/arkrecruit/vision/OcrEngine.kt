@@ -6,7 +6,9 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -45,6 +47,9 @@ class OcrEngine : Closeable {
 
     /**
      * 对整图做 OCR。挂起直到 ML Kit 回调结束 —— 返回后传入的 bitmap 才可安全回收。
+     *
+     * 调用方若要限时，用 [recognizeAttempt] —— 裸 recognize() 没有超时，
+     * ML Kit 回调一旦丢失会永久挂起（参考项目 v2.9 用真实事故换来的教训）。
      */
     suspend fun recognize(bitmap: Bitmap, rotationDegrees: Int = 0): OcrOutput {
         val image = InputImage.fromBitmap(bitmap, rotationDegrees)
@@ -54,6 +59,70 @@ class OcrEngine : Closeable {
                 .addOnFailureListener(DIRECT_EXECUTOR) { cont.resumeWithException(it) }
         }
         return extract(result)
+    }
+
+    /** 一次限时 OCR 尝试的结果 */
+    data class Attempt(
+        /** 回调正常结束时的识别结果；超时或失败为 null */
+        val output: OcrOutput?,
+        /** true = ML Kit 在限时内没有回调。此时它仍可能在 native 层读传入的 bitmap —— 不可回收 */
+        val timedOut: Boolean,
+        /** 失败/超时/内部异常的原因描述（对应参考实现的 lastFailure），成功为 null */
+        val failure: String?,
+    )
+
+    /**
+     * 限时 OCR 尝试 —— 对齐参考实现 ocr() 的 latch.await(timeoutMs) 语义。
+     *
+     * 与参考的三条对应关系：
+     *  1. 超时（回调不来）→ 返回 timedOut=true，传入 bitmap 视为「可能仍在被 native 读」，
+     *     调用方不得 recycle，交 GC；
+     *  2. ML Kit 失败回调 → output=null、timedOut=false（回调已结束，回收安全）、failure 带原因；
+     *  3. process() 本身抛异常（参考的 catch Throwable）→ 同样容错为 failure，不炸穿流水线。
+     *
+     * 协程取消不是失败：CancellationException 照常向上传播（此时 bitmap 同样不可回收）。
+     */
+    suspend fun recognizeAttempt(
+        bitmap: Bitmap,
+        timeoutMs: Long,
+        rotationDegrees: Int = 0,
+    ): Attempt {
+        if (timeoutMs <= 0) return Attempt(null, timedOut = true, failure = "OCR 超时(${timeoutMs}ms)")
+        val image = InputImage.fromBitmap(bitmap, rotationDegrees)
+        var failure: String? = null
+        val result: Text? = try {
+            withTimeoutOrNull(timeoutMs) {
+                suspendCancellableCoroutine<Text?> { cont ->
+                    try {
+                        recognizer.process(image)
+                            .addOnSuccessListener(DIRECT_EXECUTOR) { cont.resume(it) }
+                            .addOnFailureListener(DIRECT_EXECUTOR) { e ->
+                                failure = e.javaClass.simpleName + ": " + e.message
+                                cont.resume(null)
+                            }
+                    } catch (t: Throwable) {
+                        // process() 提交本身失败（ML Kit 内部状态异常等）—— 容错，不抛出
+                        failure = t.javaClass.simpleName + ": " + t.message
+                        cont.resume(null)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // 兜底容错：任何意外都不允许炸穿调用方流水线
+            return Attempt(null, timedOut = false, failure = t.javaClass.simpleName + ": " + t.message)
+        }
+        if (result == null) {
+            return if (failure != null) {
+                // 失败回调/提交异常：回调路径已结束，传入 bitmap 回收安全
+                Attempt(null, timedOut = false, failure = failure)
+            } else {
+                // 没有失败原因却返回 null = 超时取消：native 可能仍在读，bitmap 不可回收
+                Attempt(null, timedOut = true, failure = "OCR 超时(${timeoutMs}ms)")
+            }
+        }
+        return Attempt(extract(result), timedOut = false, failure = null)
     }
 
     /** 从 ML Kit 结果中提取行，行间以 '\n' 分隔 */

@@ -15,21 +15,46 @@ import androidx.exifinterface.media.ExifInterface
  *     公招识别只需要最长边 ~2000px，采样压到 ~2 倍目标尺寸即可；
  *  2. EXIF 旋转：JPEG 字节流是传感器朝向，不旋转 OCR 直接报废；
  *  3. 输入流用两次（先读边界再解码），EXIF 在第二次前单独开流读取。
+ *
+ * 失败诊断：每个可能失败的分支都带阶段与详情返回，UI 能把真实原因
+ * （格式不支持/流打不开/尺寸无效）展示出来，而不是一句「解码失败」。
  */
 object ImageLoader {
 
     /** 目标最长边：与识别流水线的 maxDimension 对齐 */
     private const val TARGET_MAX_DIM = 2000
 
-    fun decode(context: Context, uri: Uri): Bitmap? {
-        val resolver = context.contentResolver
+    sealed class DecodeResult {
+        data class Ok(val bitmap: Bitmap) : DecodeResult()
+        /** stage：bounds/stream/decode/exif；detail：MIME 与原始尺寸等上下文 */
+        data class Fail(val stage: String, val detail: String) : DecodeResult()
+    }
 
-        // 第一遍：只读边界
+    fun decode(context: Context, uri: Uri): DecodeResult {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri) ?: "未知"
+
+        // 第一遍：只读边界。
+        // 注意 inJustDecodeBounds 模式下 decodeStream 永远返回 null（设计上只填 out 参数），
+        // 绝不能拿它的返回值判断成败 —— 判断依据是 outWidth/outHeight 是否被填上。
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        } ?: return null
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val streamOpened = try {
+            resolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+                true
+            } ?: false
+        } catch (t: Throwable) {
+            return DecodeResult.Fail("stream", "打开图片流失败（$mime）：${t.javaClass.simpleName}: ${t.message}")
+        }
+        if (!streamOpened) {
+            return DecodeResult.Fail("stream", "无法打开图片流（$mime）—— 原图可能已被移动或删除")
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return DecodeResult.Fail(
+                "bounds",
+                "图片格式不支持或文件损坏（$mime）—— 请用系统相册截图（PNG/JPEG），不要用 HEIC/AVIF 转存",
+            )
+        }
 
         // 采样率：最长边压到 TARGET_MAX_DIM 附近（inSampleSize 是 2 的幂时最稳）
         val longest = maxOf(bounds.outWidth, bounds.outHeight)
@@ -40,23 +65,36 @@ object ImageLoader {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val raw = resolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, opts)
-        } ?: return null
-
-        // EXIF 旋转
-        val rotation = resolver.openInputStream(uri)?.use { input ->
-            val exif = ExifInterface(input)
-            when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                else -> 0
+        val raw: Bitmap = try {
+            resolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, opts)
             }
-        } ?: 0
+        } catch (t: Throwable) {
+            return DecodeResult.Fail("decode", "解码异常（$mime ${bounds.outWidth}x${bounds.outHeight}）：${t.javaClass.simpleName}: ${t.message}")
+        } ?: return DecodeResult.Fail(
+            "decode",
+            "像素解码失败（$mime ${bounds.outWidth}x${bounds.outHeight}）—— 图片可能损坏或为不支持的编码",
+        )
 
-        if (rotation == 0) return raw
+        // EXIF 旋转（读不出方向按 0 处理，不影响主流程）
+        val rotation = try {
+            resolver.openInputStream(uri)?.use { input ->
+                val exif = ExifInterface(input)
+                when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                    else -> 0
+                }
+            } ?: 0
+        } catch (_: Throwable) {
+            0
+        }
+
+        if (rotation == 0) return DecodeResult.Ok(raw)
         val m = Matrix().apply { postRotate(rotation.toFloat()) }
-        return Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        val rotated = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+        if (rotated !== raw) raw.recycle()
+        return DecodeResult.Ok(rotated)
     }
 }

@@ -2,6 +2,7 @@ package com.arkrecruit.vision
 
 import android.graphics.Bitmap
 import com.arkrecruit.core.TagCorrector
+import kotlinx.coroutines.CancellationException
 
 /**
  * 单个标签 chip 的多尺度 OCR —— 移植参考项目 TagFinder.readButtonCandidates。
@@ -16,14 +17,45 @@ import com.arkrecruit.core.TagCorrector
  *   第二轮 2x/3x 反色增强 —— 深底白字转白底黑字，对长标签更稳。
  *   第三轮 仍无候选但有原始文本 → plausibleTags 列出强相关候选交全局分配。
  *
- * 内存安全：crop/scaled/enhanced 的中间 Bitmap 都不主动 recycle ——
- * OCR 挂起返回即代表回调结束，但超时（withTimeoutOrNull）取消时
- * native 层可能仍在读，统一交 GC（参考项目 SIGSEGV 教训）。
+ * 容错与超时（与参考 ocr() 对齐）：
+ *   · 每次 OCR 限时 min(SLOT_TIMEOUT_MS, 剩余预算)，超时就放弃该档继续下一档；
+ *   · 单次失败/异常只损失该档，绝不炸穿整条流水线；
+ *   · 最近的失败原因记录在 [lastFailure]，整次识别为空时供 UI 诊断。
+ *
+ * 内存安全（参考项目 SIGSEGV 教训）：
+ *   · 只有确认 ML Kit 回调结束（成功或失败）才回收中间 Bitmap；
+ *   · 超时/取消的路径宁愿泄漏给 GC，绝不 recycle。
  */
 class ButtonOcr(
     private val engine: OcrEngine,
     private val corrector: TagCorrector,
 ) {
+
+    /** 最近一次 OCR 失败/超时的原因（参考实现的 lastFailure），诊断用 */
+    @Volatile
+    var lastFailure: String? = null
+        private set
+
+    fun clearFailure() {
+        lastFailure = null
+    }
+
+    /** 流水线级 OCR（整屏兜底等）的失败原因也汇入同一诊断通道 */
+    internal fun markFailure(failure: String) {
+        lastFailure = failure
+    }
+
+    /** 单 chip 读取结果：候选 + 源图是否可能仍被 native 占用 */
+    data class ChipRead(
+        val candidates: List<String>,
+        /** 本轮有超时 OCR 且其提交图可能是 src 本身的视图（crop == src）→ 调用方不得回收 src */
+        val srcTainted: Boolean,
+    )
+
+    companion object {
+        /** 单档 OCR 限时（参考 SLOT_TIMEOUT_MS）。正常 0.5~1.5 秒即返回，6 秒已是异常 */
+        const val SLOT_TIMEOUT_MS = 6_000L
+    }
 
     /**
      * @param src 整图
@@ -36,16 +68,19 @@ class ButtonOcr(
         box: android.graphics.Rect,
         nowMs: () -> Long = android.os.SystemClock::elapsedRealtime,
         deadlineMs: Long,
-    ): List<String> {
+    ): ChipRead {
         val out = ArrayList<String>()
         var firstRaw: String? = null
+        var tainted = false
 
         // 4 字标签在 2x 下容易截断，所以 3x/4x 也在主循环
         val plain = floatArrayOf(2f, 3f, 1.5f, 4f)
         for (s in plain) {
             val left = deadlineMs - nowMs()
-            if (left < 600) return out
-            val raw = ocrScaled(src, box, s, enhance = false) ?: continue
+            if (left < 600) return ChipRead(out, tainted)
+            val attempt = ocrScaled(src, box, s, enhance = false, timeoutMs = minOf(SLOT_TIMEOUT_MS, left))
+            if (attempt.srcTainted) tainted = true
+            val raw = attempt.text ?: continue
             if (firstRaw == null) firstRaw = raw
 
             val exact = corrector.isExactTag(raw)
@@ -63,59 +98,113 @@ class ButtonOcr(
             }
 
             // 只有真读到完整标签才停止重试；纠错猜出的继续试更大倍率
-            if (exact) return out
+            if (exact) return ChipRead(out, tainted)
         }
-        if (!out.isEmpty()) return out
+        if (!out.isEmpty()) return ChipRead(out, tainted)
 
         // 第二轮：反色增强（深底白字 → 白底黑字）
         val boost = floatArrayOf(2f, 3f)
         for (s in boost) {
             val left = deadlineMs - nowMs()
-            if (left < 600) return out
-            val raw = ocrScaled(src, box, s, enhance = true) ?: continue
+            if (left < 600) return ChipRead(out, tainted)
+            val attempt = ocrScaled(src, box, s, enhance = true, timeoutMs = minOf(SLOT_TIMEOUT_MS, left))
+            if (attempt.srcTainted) tainted = true
+            val raw = attempt.text ?: continue
             if (firstRaw == null) firstRaw = raw
             val tag = corrector.normalize(raw)
             if (tag != null) {
                 if (corrector.isExactTag(raw)) {
                     out.remove(tag)
                     out.add(0, tag)
-                    return out
+                    return ChipRead(out, tainted)
                 }
                 if (!out.contains(tag)) out.add(tag)
             }
         }
-        if (!out.isEmpty()) return out
+        if (!out.isEmpty()) return ChipRead(out, tainted)
 
         // 第三轮：有原始文本但 normalize 判不出（残片）→ 列出强相关候选交全局分配
         if (firstRaw != null) {
             out.addAll(corrector.plausibleTags(firstRaw))
         }
-        return out
+        return ChipRead(out, tainted)
     }
 
-    /** 裁剪 + 缩放 + （可选）反色增强后 OCR，拼接全部行文本（行间 '\n'） */
+    private class ScaledOcr(
+        val text: String?,
+        val srcTainted: Boolean,
+    )
+
+    /** 裁剪 + 缩放 + （可选）反色增强后限时 OCR，拼接全部行文本（行间 '\n'） */
     private suspend fun ocrScaled(
         src: Bitmap,
         box: android.graphics.Rect,
         scale: Float,
         enhance: Boolean,
-    ): String? {
+        timeoutMs: Long,
+    ): ScaledOcr {
         // 裁剪区域必须收在图内；留边已由 safeCropRect 算好，这里不再二次扩张
         val l = box.left.coerceIn(0, src.width)
         val t = box.top.coerceIn(0, src.height)
         val r = box.right.coerceIn(0, src.width)
         val b = box.bottom.coerceIn(0, src.height)
-        if (r - l < 8 || b - t < 8) return null
+        if (r - l < 8 || b - t < 8) return ScaledOcr(null, false)
 
-        val crop = Bitmap.createBitmap(src, l, t, r - l, b - t)
-        val base = if (enhance) OcrEngine.enhanceForOcr(crop) else crop
-        val scaled = if (scale == 1f) base else Bitmap.createScaledBitmap(
-            base,
-            maxOf(1, (base.width * scale).toInt()),
-            maxOf(1, (base.height * scale).toInt()),
-            true,
-        )
-        val output = engine.recognize(scaled)
-        return output.joinedText.ifEmpty { null }
+        // submitted = 已把 bitmap 交给 ML Kit；done = 回调确认结束（成功/失败都算）。
+        // 回收条件：!submitted || done —— 对齐参考实现的 finally 回收逻辑。
+        var crop: Bitmap? = null
+        var scaled: Bitmap? = null
+        var processed: Bitmap? = null
+        var submitted = false
+        var done = false
+        var cropIsSrc = false
+        try {
+            crop = Bitmap.createBitmap(src, l, t, r - l, b - t)
+            // 区域等于整图时 createBitmap 直接返回 src 本身（不是副本）——
+            // 此时「临时 Bitmap」就是调用方的图，超时也不能让调用方回收它
+            cropIsSrc = crop === src
+            val base = if (enhance) {
+                processed = OcrEngine.enhanceForOcr(crop)
+                processed!!
+            } else {
+                crop
+            }
+            scaled = if (scale == 1f) base else Bitmap.createScaledBitmap(
+                base,
+                maxOf(1, (base.width * scale).toInt()),
+                maxOf(1, (base.height * scale).toInt()),
+                true,
+            )
+
+            submitted = true
+            val attempt = engine.recognizeAttempt(scaled, timeoutMs)
+            done = !attempt.timedOut
+            if (attempt.failure != null) lastFailure = attempt.failure
+            val text = attempt.output?.joinedText?.ifEmpty { null }
+            // 超时且提交图就是 src 本身的视图 → 源图可能被 native 占用
+            val tainted = attempt.timedOut && cropIsSrc
+            return ScaledOcr(text, tainted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            // 单档失败只损失该档（参考 catch (Throwable) 返回 null），原因留给诊断
+            lastFailure = t.javaClass.simpleName + ": " + t.message
+            return ScaledOcr(null, false)
+        } finally {
+            if (!submitted || done) {
+                // 回调确认结束（或根本未提交）→ 回收安全。
+                // 注意 crop == src 时绝不能回收：那是调用方的图。
+                if (scaled != null && scaled !== crop && scaled !== processed) {
+                    try { scaled.recycle() } catch (_: Throwable) {}
+                }
+                if (processed != null) {
+                    try { processed.recycle() } catch (_: Throwable) {}
+                }
+                if (crop != null && !cropIsSrc) {
+                    try { crop.recycle() } catch (_: Throwable) {}
+                }
+            }
+            // 超时路径：不回收，交 GC（几 MB 的代价远小于 SIGSEGV）
+        }
     }
 }

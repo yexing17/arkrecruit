@@ -40,6 +40,10 @@ class RecruitImagePipeline(
         val totalLines: Int,
         /** 走过的识别路径，诊断用（如 "native" / "native+enhanced"） */
         val passPath: String,
+        /** OCR 超时/失败的原因（诊断用），正常为 null */
+        val note: String? = null,
+        /** true = 有超时的 OCR 提交过 photo 本身（未被缩放时），native 可能仍在读 —— 调用方不得 recycle photo */
+        val srcMayBeInUse: Boolean = false,
     )
 
     /**
@@ -48,20 +52,36 @@ class RecruitImagePipeline(
      */
     suspend fun recognize(photo: Bitmap, maxDimension: Int = 2000): Result {
         val work = OcrEngine.downscaleToMaxDimension(photo, maxDimension)
+        // work 是缩放副本时，超时只污染副本（GC 处理）；未缩放时 work === photo，
+        // 超时的 OCR 可能仍在 native 层读 photo —— 必须告知调用方不得回收
+        val photoIsSubmittedDirectly = (work === photo)
+        var tainted = false
+        var failure: String? = null
 
         // 两条路径都必须先去重+空间排序：原始候选里同一标签可能被整帧 OCR
         // 在多处命中（或文本块重叠），不去重会把重复当独立标签计数，
         // 既虚增数量跳过第二遍增强，又会挤占 take(5) 的名额。
-        val first = mergeBySpatialOrder(collectTags(engine.recognize(work)))
+        val attempt1 = engine.recognizeAttempt(work, FRAME_TIMEOUT_MS)
+        if (attempt1.timedOut && photoIsSubmittedDirectly) tainted = true
+        if (attempt1.failure != null) failure = attempt1.failure
+        val first = mergeBySpatialOrder(collectTags(attempt1.output ?: OcrEngine.OcrOutput(emptyList(), "")))
         if (first.size >= 4) {
-            return buildResult(first, totalLines = -1, passPath = "native")
+            return buildResult(first, totalLines = -1, passPath = "native", note = failure, srcMayBeInUse = tainted)
         }
 
-        // 不足 4 个：反色增强整帧再试一次，合并两轮结果（第一轮优先）
-        val enhanced = OcrEngine.enhanceForOcr(work)
-        val second = collectTags(engine.recognize(enhanced))
+        // 不足 4 个：反色增强整帧再试一次，合并两轮结果（第一轮优先）。
+        // 增强图是新副本，即使超时也不污染 photo —— 但仍受回调未结束约束，副本交 GC。
+        val enhanced = try {
+            OcrEngine.enhanceForOcr(work)
+        } catch (t: Throwable) {
+            return buildResult(first, totalLines = -1, passPath = "native",
+                note = (failure ?: "") + " 增强失败:" + t.javaClass.simpleName, srcMayBeInUse = tainted)
+        }
+        val attempt2 = engine.recognizeAttempt(enhanced, FRAME_TIMEOUT_MS)
+        if (attempt2.failure != null && failure == null) failure = attempt2.failure
+        val second = collectTags(attempt2.output ?: OcrEngine.OcrOutput(emptyList(), ""))
         val merged = mergeBySpatialOrder(first, second)
-        return buildResult(merged, totalLines = -1, passPath = "native+enhanced")
+        return buildResult(merged, totalLines = -1, passPath = "native+enhanced", note = failure, srcMayBeInUse = tainted)
     }
 
     /**
@@ -135,6 +155,8 @@ class RecruitImagePipeline(
         merged: List<RecognizedTag>,
         totalLines: Int,
         passPath: String,
+        note: String? = null,
+        srcMayBeInUse: Boolean = false,
     ): Result {
         val tags = merged.take(5)
         val uncertain = tags.size < 5 || tags.any { !it.exact } || merged.size > 5
@@ -143,10 +165,13 @@ class RecruitImagePipeline(
             uncertain = uncertain,
             totalLines = totalLines,
             passPath = passPath,
+            note = note,
+            srcMayBeInUse = srcMayBeInUse,
         )
     }
 
     companion object {
-        // （行分组逻辑已改为 clusterRows 自适应聚类，不再需要固定行高常量）
+        /** 整帧 OCR 单次限时：真机全屏中文 OCR 普遍 1~4 秒，12 秒已是异常（对齐参考整屏兜底上限） */
+        const val FRAME_TIMEOUT_MS = 12_000L
     }
 }
