@@ -26,3 +26,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# 差分测试工作目录
+tools/difftest/work*/
