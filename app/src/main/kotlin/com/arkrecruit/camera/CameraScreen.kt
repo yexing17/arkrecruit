@@ -96,10 +96,12 @@ fun CameraScreen(
             contentAlignment = Alignment.Center,
         ) {
             if (cameraGranted) {
+                // 不强制满宽：竖屏 4:3 内容高是宽的 1.33 倍，满宽在多数手机上
+                // 会超出可用高度被裁 —— 取景框所见即所得契约就破了。
+                // aspectRatio 在约束内选满足比例的最大尺寸：宽够按宽、高不够按高，
+                // 任何机型内容都完整可见，归一化映射始终精确。
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(previewAspect),
+                    modifier = Modifier.aspectRatio(previewAspect),
                 ) {
                     AndroidView(
                         factory = { ctx ->
