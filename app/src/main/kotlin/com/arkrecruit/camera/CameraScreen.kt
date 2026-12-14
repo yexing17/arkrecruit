@@ -169,7 +169,11 @@ fun MicroLabel(
 @Composable
 fun SlashAccent(color: Color, modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val skew = size.height * 0.45f
+        // skew 必须钳在宽度内：Compose 默认不裁剪绘制，高窄条（如 5x30 的
+        // 速览卡）未钳时 skew=0.45h=13.5dp 远超 5dp 宽，平行四边形画出界外
+        // （v0.6.5 真机反馈的「斜杆戳出卡片」）。钳制后高窄条斜度自然变缓，
+        // 但绝不越界；宽扁条不受影响（skew 本来就小于宽）。
+        val skew = minOf(size.height * 0.45f, size.width * 0.95f)
         val p = Path().apply {
             moveTo(skew, 0f)
             lineTo(size.width, 0f)
