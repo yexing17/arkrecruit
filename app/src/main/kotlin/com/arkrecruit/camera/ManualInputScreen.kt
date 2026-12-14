@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,13 +55,24 @@ fun ManualInputScreen(
     // 否则系统返回直接 finish Activity，与「← 返回」行为不一致（确认项）
     BackHandler { onBack() }
 
-    Column(
+    // 粘性底栏（速览卡 + 计算按钮）布局骨架：
+    // Box(滚动内容 weight 占满剩余空间 / 底栏贴底)。
+    // 速览卡不放滚动流里 —— 它的出现/消失/换行变化会把整个标签点选网格垂直推移，
+    // tap 目标在手指下移动（v0.6.3 审查确认项）；底栏伸缩只影响滚动区底部边距。
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(RecruitColors.Bg)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .background(RecruitColors.Bg),
     ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                // 底部留出与底栏同量级的空间，最后一个标签分组不被遮住。
+                // 底栏实际高度随速览卡内容变化，这里留宽余量（审查过：宽余量
+                // 只是多一点空白，欠量才会遮内容）。
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 180.dp),
+        ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) {
                 Text("← 返回", color = RecruitColors.TextDim)
@@ -114,23 +124,6 @@ fun ManualInputScreen(
             }
         }
 
-        // 实时速览：每点一个标签即求解一次（毫秒级），不用点「计算推荐」。
-        // 与微信小程序已选条同口径，高星风险第三行点名其他必出组合。
-        // key 包含 solver：数据异步加载完成的同一帧里已选集合没变也要重算；
-        // 别用 `solver?.quickVerdict(solver!!...)` 的双重读法
-        val manualSolver = state.solver
-        val manualVerdict = androidx.compose.runtime.remember(state.manualSelected.toList(), manualSolver) {
-            manualSolver?.quickVerdict(manualSolver.analyze(state.manualSelected.toList()))
-        }
-        if (manualVerdict != null) {
-            VerdictCard(
-                manualVerdict,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            )
-        }
-
         // 装饰性微标单独占一行，不跟返回/清空/计数抢顶栏宽度
         MicroLabel(
             "Manual Input · Tags",
@@ -165,27 +158,53 @@ fun ManualInputScreen(
             )
         }
 
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                state.applyManual()
-            },
-            enabled = state.manualSelected.isNotEmpty(),
-            shape = RecruitShapes.Button,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = RecruitColors.Accent,
-                disabledContainerColor = RecruitColors.Border,
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                "计算推荐（${state.manualSelected.size} 个标签） →",
-                color = RecruitColors.OnAccent,
-                fontWeight = FontWeight.Bold,
-            )
-        }
         Spacer(Modifier.height(16.dp))
+        }
+
+        // ---- 粘性底栏：速览卡 + 计算按钮 ----
+        // 速览卡随内容伸缩时只有底栏高度变化，点选网格不动。
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(RecruitColors.Bg)
+                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 8.dp),
+        ) {
+            // 实时速览：每点一个标签即求解一次（毫秒级），不用点「计算推荐」。
+            // 与微信小程序已选条同口径，第三行点名其他必出组合。
+            // key 包含 solver：数据异步加载完成的同一帧里已选集合没变也要重算
+            val manualSolver = state.solver
+            val manualVerdict = androidx.compose.runtime.remember(state.manualSelected.toList(), manualSolver) {
+                manualSolver?.quickVerdict(manualSolver.analyze(state.manualSelected.toList()))
+            }
+            if (manualVerdict != null) {
+                VerdictCard(
+                    manualVerdict,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                )
+            }
+            Button(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    state.applyManual()
+                },
+                enabled = state.manualSelected.isNotEmpty(),
+                shape = RecruitShapes.Button,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RecruitColors.Accent,
+                    disabledContainerColor = RecruitColors.Border,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "计算推荐（${state.manualSelected.size} 个标签） →",
+                    color = RecruitColors.OnAccent,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 
