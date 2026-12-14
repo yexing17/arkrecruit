@@ -15,14 +15,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -38,11 +44,12 @@ fun ManualInputScreen(
     state: RecruitState,
     onBack: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     val groups = listOf(
-        "资历" to listOf("新手", "资深干员", "高级资深干员"),
-        "职业" to listOf("近卫干员", "狙击干员", "重装干员", "医疗干员", "辅助干员", "术师干员", "特种干员", "先锋干员"),
-        "位置" to listOf("近战位", "远程位"),
-        "特性" to listOf("控场", "爆发", "治疗", "支援", "费用回复", "输出", "生存", "群攻", "防护", "减速", "削弱", "快速复活", "位移", "召唤", "支援机械", "元素"),
+        Triple("资历", "Seniority", listOf("新手", "资深干员", "高级资深干员")),
+        Triple("职业", "Class", listOf("近卫干员", "狙击干员", "重装干员", "医疗干员", "辅助干员", "术师干员", "特种干员", "先锋干员")),
+        Triple("位置", "Position", listOf("近战位", "远程位")),
+        Triple("特性", "Affix", listOf("控场", "爆发", "治疗", "支援", "费用回复", "输出", "生存", "群攻", "防护", "减速", "削弱", "快速复活", "位移", "召唤", "支援机械", "元素")),
     )
 
     // 手动输入页独立于 CameraScreen 组合，必须自己接管返回键 ——
@@ -60,6 +67,7 @@ fun ManualInputScreen(
             TextButton(onClick = onBack) {
                 Text("← 返回", color = RecruitColors.TextDim)
             }
+            MicroLabel("Manual Input", color = RecruitColors.TextDim.copy(alpha = 0.6f))
             Spacer(Modifier.weight(1f))
             if (state.manualSelected.isNotEmpty()) {
                 TextButton(onClick = { state.clearManual() }) {
@@ -68,7 +76,7 @@ fun ManualInputScreen(
             }
             Text(
                 "已选 ${state.manualSelected.size}/5",
-                color = if (state.manualSelected.isEmpty()) RecruitColors.TextDim else RecruitColors.Amber,
+                color = if (state.manualSelected.isEmpty()) RecruitColors.TextDim else RecruitColors.Accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -88,13 +96,16 @@ fun ManualInputScreen(
                 state.manualSelected.forEach { tag ->
                     Box(
                         modifier = Modifier
-                            .background(RecruitColors.Amber, RoundedCornerShape(4.dp))
-                            .clickable { state.onManualToggle(tag) }
+                            .background(RecruitColors.Accent, RecruitShapes.Chip)
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                state.onManualToggle(tag)
+                            }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
                             tag,
-                            color = RecruitColors.Bg,
+                            color = RecruitColors.OnAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -103,13 +114,25 @@ fun ManualInputScreen(
             }
         }
 
-        groups.forEach { (title, tags) ->
-            Text(
-                title,
-                color = RecruitColors.TextDim,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
-            )
+        groups.forEach { (title, english, tags) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 16.dp, bottom = 7.dp),
+            ) {
+                SlashAccent(
+                    RecruitColors.Accent.copy(alpha = 0.85f),
+                    Modifier.width(5.dp).height(12.dp),
+                )
+                Spacer(Modifier.size(7.dp))
+                Text(
+                    title,
+                    color = RecruitColors.TextMain,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.size(8.dp))
+                MicroLabel(english, color = RecruitColors.TextDim.copy(alpha = 0.7f))
+            }
             // 简单流式布局：按行排列，超出自动换行用 FlowRow 之前先手写分行
             TagFlowRows(
                 tags = tags,
@@ -121,17 +144,21 @@ fun ManualInputScreen(
 
         Spacer(Modifier.height(24.dp))
         Button(
-            onClick = { state.applyManual() },
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                state.applyManual()
+            },
             enabled = state.manualSelected.isNotEmpty(),
+            shape = RecruitShapes.Button,
             colors = ButtonDefaults.buttonColors(
-                containerColor = RecruitColors.Amber,
+                containerColor = RecruitColors.Accent,
                 disabledContainerColor = RecruitColors.Border,
             ),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                "计算推荐（${state.manualSelected.size} 个标签）",
-                color = RecruitColors.Bg,
+                "计算推荐（${state.manualSelected.size} 个标签） →",
+                color = RecruitColors.OnAccent,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -156,31 +183,40 @@ private fun TagFlowRows(
             modifier = Modifier.padding(vertical = 3.dp),
         ) {
             row.forEach { tag ->
+                val haptics = LocalHapticFeedback.current
                 val isSel = selected.contains(tag)
                 val enabled = isSel || selected.size < 5
+                val chipBg by animateColorAsState(
+                    targetValue = if (isSel) RecruitColors.Accent else RecruitColors.PanelRaised,
+                    label = "chipBg",
+                )
+                val chipText by animateColorAsState(
+                    targetValue = when {
+                        isSel -> RecruitColors.Bg
+                        enabled -> RecruitColors.TextMain
+                        else -> RecruitColors.TextDim.copy(alpha = 0.4f)
+                    },
+                    label = "chipText",
+                )
                 // PRTS 式角标：单选即可保底 4★+ 的标签右上角稀有度色块
                 val floor = floorOf[tag] ?: 0
                 Box(
                     modifier = Modifier
-                        .background(
-                            if (isSel) RecruitColors.Amber else RecruitColors.PanelRaised,
-                            RoundedCornerShape(4.dp),
-                        )
+                        .background(chipBg, RecruitShapes.Chip)
                         .border(
                             1.dp,
-                            if (isSel) RecruitColors.Amber else RecruitColors.Border,
-                            RoundedCornerShape(4.dp),
+                            if (isSel) RecruitColors.Accent else RecruitColors.Border,
+                            RecruitShapes.Chip,
                         )
-                        .clickable(enabled = enabled) { onToggle(tag) }
+                        .clickable(enabled = enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggle(tag)
+                        }
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                 ) {
                     Text(
                         tag,
-                        color = when {
-                            isSel -> RecruitColors.Bg
-                            enabled -> RecruitColors.TextMain
-                            else -> RecruitColors.TextDim.copy(alpha = 0.4f)
-                        },
+                        color = chipText,
                         fontSize = 13.sp,
                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier.padding(end = if (floor >= 4) 4.dp else 0.dp),
@@ -192,7 +228,7 @@ private fun TagFlowRows(
                                 .size(5.dp)
                                 .background(
                                     RecruitColors.starColor(floor),
-                                    RoundedCornerShape(topEnd = 4.dp),
+                                    CutCornerShape(topStart = 2.dp),
                                 ),
                         )
                     }

@@ -3,9 +3,11 @@ package com.arkrecruit.camera
 import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,10 +16,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,20 +32,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,24 +53,32 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,36 +86,133 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * 视觉规范（继承参考项目 DESIGN.md 的色板）：深色工业风 + 琥珀高亮 + 星级色。
+ * 视觉规范：明日方舟式深色科幻平面语言 ——
+ * 近黑底 + 信号黄高亮 + 切角（cut corner）+ 斜切强调条 + 菱形状态点 +
+ * 等宽数字/英文微标（mono micro-label）+ 细发丝线。星级色沿用 PRTS 习惯。
  */
 object RecruitColors {
-    val Bg = Color(0xFF101418)
-    val Panel = Color(0xFF1A2027)
-    val PanelRaised = Color(0xFF232B34)
-    val Amber = Color(0xFFFFB020)
-    val TextMain = Color(0xFFE8ECF1)
-    val TextDim = Color(0xFF8B96A3)
-    val Border = Color(0xFF333D49)
-    val Warn = Color(0xFFFF7043)
-    val Star6 = Color(0xFFFF6A00)
-    val Star5 = Color(0xFFFFB020)
-    val Star4 = Color(0xFFB388FF)
-    val StarLow = Color(0xFF9DB2C6)
+    val Bg = Color(0xFF17191E)
+    val Panel = Color(0xFF1F2227)
+    val PanelRaised = Color(0xFF2A2E34)
+    /** 青色：选中/聚焦/主动作（Arknights UI 的选择语义色，社区提取非官方） */
+    val Accent = Color(0xFF18D1FF)
+    val OnAccent = Color(0xFF06222B)
+    /** 信号黄：稀有标签/高资提醒/装饰微标 */
+    val Rare = Color(0xFFFFD800)
+    val OnRare = Color(0xFF1A1C20)
+    val TextMain = Color(0xFFF2F4F7)
+    val TextDim = Color(0xFFAEB6BF)
+    val TextFaint = Color(0xFF848B95)
+    val Border = Color(0xFF3F4349)
+    val Hairline = Color(0xFF30353C)
+    val Warn = Color(0xFFE08E45)
+    val Locked = Color(0xFF46C97A)
+    // PRTS 稀有度色板（社区提取）
+    val Star6 = Color(0xFFFF9433)
+    val Star5 = Color(0xFFEFD691)
+    val Star4 = Color(0xFFBF96ED)
+    val Star3 = Color(0xFF82C5F5)
+    val Star2 = Color(0xFFD3DC35)
+    val Star1 = Color(0xFFBABABA)
 
     fun starColor(rarity: Int): Color = when (rarity) {
         6 -> Star6
         5 -> Star5
         4 -> Star4
-        else -> StarLow
+        3 -> Star3
+        2 -> Star2
+        else -> Star1
+    }
+}
+
+/** Rajdhani（OFL，已子集化为拉丁）：英文微标/时长/组数等技术数字 */
+object RecruitFonts {
+    val Tech = FontFamily(
+        Font(R.font.rajdhani_semibold, FontWeight.SemiBold),
+        Font(R.font.rajdhani_bold, FontWeight.Bold),
+    )
+}
+
+/** 切角形：Arknights 标志性的削角（而非圆角） */
+object RecruitShapes {
+    val Chip = CutCornerShape(topStart = 4.dp, bottomEnd = 4.dp)
+    val Card = CutCornerShape(topStart = 8.dp)
+    val Button = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+    val Plate = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp)
+}
+
+/** 英文/数字微标：等宽 + 大写 + 宽字距，做「技术感」装饰信息 */
+@Composable
+fun MicroLabel(
+    text: String,
+    color: Color = RecruitColors.TextDim,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text.uppercase(),
+        color = color,
+        fontSize = 10.sp,
+        fontFamily = RecruitFonts.Tech,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.2.sp,
+        maxLines = 1,
+        modifier = modifier,
+    )
+}
+
+/** 斜切强调条（平行四边形）：星级分节/标题的左侧识别符 */
+@Composable
+fun SlashAccent(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val skew = size.height * 0.45f
+        val p = Path().apply {
+            moveTo(skew, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width - skew, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(p, color)
+    }
+}
+
+/** 菱形状态点（旋转 45° 的方块），替代圆形指示灯 */
+@Composable
+fun DiamondDot(color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .graphicsLayer { rotationZ = 45f }
+            .background(color),
+    )
+}
+
+/** 细发丝线：可带一小段高亮起笔，避免大面色块分割 */
+@Composable
+fun TechHairline(color: Color = RecruitColors.Hairline, accent: Color? = null) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        if (accent != null) {
+            Box(
+                Modifier
+                    .width(28.dp)
+                    .height(1.dp)
+                    .background(accent),
+            )
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .height(1.dp)
+                .background(color),
+        )
     }
 }
 
 /**
- * 主界面：相机预览 + 浮动状态胶囊 + 快门/手电/导入 + 结果面板。
+ * 主界面：取景条预览 + 状态牌 + 快门/手电/导入 + 结果面板。
  * 纯展示层，全部回调外抛给 MainActivity。
  *
- * 布局骨架：Column(预览 weight1 / 控制条 / 结果面板 260dp)，
- * 根 Box 之上再叠 PRTS 式展开面板 —— 预览始终保持组合，
+ * 布局骨架：Column(预览 weight1 / 控制条 / 结果面板)，
+ * 根 Box 之上再叠展开面板 —— 预览始终保持组合，
  * PreviewView 不销毁重建，相机不重绑、实时投票状态不丢。
  */
 @Composable
@@ -134,10 +245,7 @@ fun CameraScreen(
                 .fillMaxSize()
                 .background(RecruitColors.Bg),
         ) {
-            // ---- 相机预览区 ----
-            // 容器按预览内容的宽高比约束 + FIT_CENTER：内容完整填充容器、无 letterbox，
-            // 取景框在容器里的归一化位置 == 在照片里的归一化位置，
-            // 拍照后按同一归一化矩形裁切即「所见即所得」（M3 取景框契约）。
+            // ---- 取景条预览区 ----
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -149,18 +257,17 @@ fun CameraScreen(
                     val bandH = band.bottom - band.top
                     // 取景条：容器宽高比 = 内容宽高比 × 取景带占比。
                     // BandCropPreviewView 把整幅预览等比放大并负偏移，只露出
-                    // 取景带内的区域 —— 屏幕上看到的就是快门将裁下的那条带子，
-                    // 所见即所得从「框」升级为「整屏即取景」。
+                    // 取景带内的区域 —— 屏幕上看到的就是快门将裁下的那条带子。
                     val stripAspect = (previewAspect * bandW / bandH).coerceAtLeast(0.1f)
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // 胶囊/重新识别占正常布局流的一行：无论屏幕多矮，
+                        // 状态牌/重新识别占正常布局流的一行：无论屏幕多矮，
                         // 都不会绝对定位压到取景条上（矮屏确认项）
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp, bottom = 2.dp),
                         ) {
-                            StatusPill(
+                            StatusPlate(
                                 state = state,
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
@@ -169,13 +276,13 @@ fun CameraScreen(
                                     .align(Alignment.TopEnd)
                                     .padding(end = 10.dp)
                                     .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x99000000))
-                                    .border(1.dp, RecruitColors.Border, CircleShape)
+                                    .clip(RecruitShapes.Chip)
+                                    .background(Color(0xCC0D1013))
+                                    .border(1.dp, RecruitColors.Border, RecruitShapes.Chip)
                                     .clickable(onClick = onResetLive),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("↻", color = RecruitColors.Amber, fontSize = 17.sp)
+                                Text("↻", color = RecruitColors.Accent, fontSize = 17.sp)
                             }
                         }
                         BoxWithConstraints(
@@ -186,7 +293,7 @@ fun CameraScreen(
                             // 高度也参与约束：矮屏按可用高度缩小取景条，
                             // 保证条与提示文字完整可见
                             val maxStripW = (maxWidth - 24.dp).coerceAtLeast(1.dp)
-                            val maxStripH = (maxHeight - 32.dp).coerceAtLeast(1.dp)
+                            val maxStripH = (maxHeight - 40.dp).coerceAtLeast(1.dp)
                             var stripW = maxStripW
                             if (stripW / stripAspect > maxStripH) {
                                 stripW = maxStripH * stripAspect
@@ -217,11 +324,18 @@ fun CameraScreen(
                                     StripFrameOverlay(Modifier.fillMaxSize())
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(
-                                    "把两行标签放进取景条 · 停稳自动识别",
-                                    color = RecruitColors.TextDim,
-                                    fontSize = 11.sp,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    DiamondDot(
+                                        RecruitColors.Accent.copy(alpha = 0.7f),
+                                        Modifier.size(4.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "把两行标签放进取景条 · 停稳自动识别",
+                                        color = RecruitColors.TextDim,
+                                        fontSize = 11.sp,
+                                    )
+                                }
                             }
                         }
                     }
@@ -233,6 +347,8 @@ fun CameraScreen(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
+                        MicroLabel("CAMERA ACCESS", color = RecruitColors.Accent.copy(alpha = 0.7f))
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "需要相机权限",
                             color = RecruitColors.TextMain,
@@ -248,9 +364,10 @@ fun CameraScreen(
                         Spacer(Modifier.height(18.dp))
                         Button(
                             onClick = onRequestPermission,
-                            colors = ButtonDefaults.buttonColors(containerColor = RecruitColors.Amber),
+                            shape = RecruitShapes.Button,
+                            colors = ButtonDefaults.buttonColors(containerColor = RecruitColors.Accent),
                         ) {
-                            Text("授权相机", color = RecruitColors.Bg, fontWeight = FontWeight.Bold)
+                            Text("授权相机", color = RecruitColors.OnAccent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -281,7 +398,7 @@ fun CameraScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     MiniAction(
                         if (torchOn) "手电 开" else "手电 关",
-                        color = if (torchOn) RecruitColors.Amber else RecruitColors.TextDim,
+                        color = if (torchOn) RecruitColors.Accent else RecruitColors.TextDim,
                         enabled = cameraGranted,
                         onClick = onTorchToggle,
                     )
@@ -289,13 +406,8 @@ fun CameraScreen(
                 }
             }
 
-            // 控制条与结果面板之间的细分隔线
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(RecruitColors.Border),
-            )
+            // 控制条与结果面板之间的发丝线（左端高亮起笔）
+            TechHairline(accent = RecruitColors.Accent.copy(alpha = 0.6f))
 
             // ---- 结果面板（收起态）----
             ResultPanel(
@@ -309,7 +421,7 @@ fun CameraScreen(
             )
         }
 
-        // PRTS 式展开面板：覆盖层 + 滑入动画（预览保持组合）
+        // 展开面板：覆盖层 + 滑入动画（预览保持组合）
         AnimatedVisibility(
             visible = expanded,
             enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
@@ -359,7 +471,7 @@ fun LiveDetectionOverlay(
         ),
         label = "pulse",
     )
-    val color = if (locked) Color(0xFF4CAF50) else Color(0xFFFFB020).copy(alpha = pulse)
+    val color = if (locked) RecruitColors.Locked else RecruitColors.Accent.copy(alpha = pulse)
     val bw = (bandRight - bandLeft).coerceAtLeast(1e-4f)
     val bh = (bandBottom - bandTop).coerceAtLeast(1e-4f)
     Canvas(modifier = modifier.clipToBounds()) {
@@ -386,34 +498,34 @@ fun LiveDetectionOverlay(
 
 /**
  * 取景条外框：容器边界就是取景边界（画面已被 BandCropPreviewView 裁到带内），
- * 细实线边框 + 四角角标 + 一条极淡中线提示标签分两行。
+ * 细边框 + 四角角标 + 一条极淡中线提示标签分两行。
  * 位置契约不变：归一化带与 CameraBandPipeline.BandSpec.DEFAULT 一致，
  * 拍照后按同一矩形裁切 —— 所见即所得。
  */
 @Composable
 private fun StripFrameOverlay(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val accent = Color(0xFFFFB020)
+        val accent = RecruitColors.Accent
         val inset = 2.dp.toPx()
         drawRect(
-            color = accent.copy(alpha = 0.5f),
+            color = RecruitColors.Border.copy(alpha = 0.9f),
             topLeft = Offset(inset, inset),
             size = Size(size.width - inset * 2f, size.height - inset * 2f),
-            style = Stroke(1.2.dp.toPx()),
+            style = Stroke(1.dp.toPx()),
         )
         drawLine(
-            color = accent.copy(alpha = 0.15f),
+            color = RecruitColors.TextFaint.copy(alpha = 0.2f),
             start = Offset(inset, size.height / 2f),
             end = Offset(size.width - inset, size.height / 2f),
             strokeWidth = 1.dp.toPx(),
         )
-        // 四角实心角标
+        // 四角实心角标（方头，贴合切角语言）
         val len = 16.dp.toPx()
         val cornerW = 3.dp.toPx()
-        val corner = Color(0xCCFFB020)
+        val corner = accent.copy(alpha = 0.85f)
         fun bracket(x: Float, y: Float, dx: Float, dy: Float) {
-            drawLine(corner, Offset(x, y + dy * len), Offset(x, y), cornerW, cap = StrokeCap.Round)
-            drawLine(corner, Offset(x, y), Offset(x + dx * len, y), cornerW, cap = StrokeCap.Round)
+            drawLine(corner, Offset(x, y + dy * len), Offset(x, y), cornerW, cap = StrokeCap.Butt)
+            drawLine(corner, Offset(x, y), Offset(x + dx * len, y), cornerW, cap = StrokeCap.Butt)
         }
         bracket(inset, inset, 1f, 1f)
         bracket(size.width - inset, inset, -1f, 1f)
@@ -422,9 +534,9 @@ private fun StripFrameOverlay(modifier: Modifier = Modifier) {
     }
 }
 
-/** 浮动状态胶囊：识别中 / 已锁定 · 校验进度 / 常规提示，下带细进度条 */
+/** 状态牌：切角深色牌 + 菱形状态点 + 等宽进度，识别中转圈 */
 @Composable
-private fun StatusPill(state: RecruitState, modifier: Modifier = Modifier) {
+private fun StatusPlate(state: RecruitState, modifier: Modifier = Modifier) {
     val analyzing = state.analyzing.value
     val locked = state.liveLocked.value
     val done = state.liveProgressDone.value
@@ -442,42 +554,42 @@ private fun StatusPill(state: RecruitState, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             modifier = Modifier
-                .background(Color(0xCC101418), RoundedCornerShape(20.dp))
-                .border(1.dp, RecruitColors.Border, RoundedCornerShape(20.dp))
+                .background(Color(0xE60D1013), RecruitShapes.Plate)
+                .border(1.dp, RecruitColors.Border, RecruitShapes.Plate)
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
                 analyzing -> CircularProgressIndicator(
                     modifier = Modifier.size(13.dp),
-                    color = RecruitColors.Amber,
+                    color = RecruitColors.Accent,
                     strokeWidth = 1.8.dp,
                 )
-                locked -> Box(
-                    Modifier
-                        .size(7.dp)
-                        .background(Color(0xFF4CAF50), CircleShape),
-                )
-                else -> Box(
-                    Modifier
-                        .size(7.dp)
-                        .background(RecruitColors.Amber.copy(alpha = dotAlpha), CircleShape),
+                locked -> DiamondDot(RecruitColors.Locked, Modifier.size(7.dp))
+                else -> DiamondDot(RecruitColors.Accent.copy(alpha = dotAlpha), Modifier.size(7.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            // Crossfade 只随语义模式切换；locked 模式下的票数增长直接改文字，
+            // 不对每个 OCR 票数做整行淡入淡出
+            val mode = when {
+                analyzing -> 0
+                locked -> 1
+                else -> 2
+            }
+            Crossfade(targetState = mode, label = "statusMode") { m ->
+                Text(
+                    text = when (m) {
+                        0 -> "识别中…"
+                        1 -> if (done > 0) "已锁定 · 校验 $done/$total" else "已锁定"
+                        else -> state.statusLine.value
+                    },
+                    color = RecruitColors.TextMain,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 250.dp),
                 )
             }
-            Spacer(Modifier.width(7.dp))
-            val text = when {
-                analyzing -> "识别中…"
-                locked && done > 0 -> "已锁定 · 校验 $done/$total"
-                else -> state.statusLine.value
-            }
-            Text(
-                text = text,
-                color = RecruitColors.TextMain,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 250.dp),
-            )
         }
         if (!analyzing && done in 1 until total) {
             Spacer(Modifier.height(4.dp))
@@ -485,14 +597,13 @@ private fun StatusPill(state: RecruitState, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .width(120.dp)
                     .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
                     .background(RecruitColors.Border),
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(done.toFloat() / total)
-                        .background(RecruitColors.Amber),
+                        .background(RecruitColors.Accent),
                 )
             }
         }
@@ -521,7 +632,29 @@ private fun ShutterButton(
         ),
         label = "spin",
     )
-    Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
+    val haptics = LocalHapticFeedback.current
+    var pressed by remember { mutableStateOf(false) }
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        label = "shutterPress",
+    )
+    Box(
+        modifier = Modifier
+            .size(84.dp)
+            .scale(pressScale)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    pressed = true
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        pressed = false
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 3.dp.toPx()
             val inset = stroke / 2f
@@ -534,7 +667,7 @@ private fun ShutterButton(
             when {
                 analyzing -> rotate(spin) {
                     drawArc(
-                        color = RecruitColors.Amber,
+                        color = RecruitColors.Accent,
                         startAngle = -90f,
                         sweepAngle = 110f,
                         useCenter = false,
@@ -544,7 +677,7 @@ private fun ShutterButton(
                     )
                 }
                 done in 1 until total -> drawArc(
-                    color = RecruitColors.Amber,
+                    color = RecruitColors.Accent,
                     startAngle = -90f,
                     sweepAngle = 360f * done / total,
                     useCenter = false,
@@ -560,12 +693,15 @@ private fun ShutterButton(
                 .fillMaxSize(),
         ) {
             Button(
-                onClick = onClick,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
                 enabled = enabled,
                 shape = CircleShape,
                 contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = RecruitColors.Amber,
+                    containerColor = RecruitColors.Accent,
                     disabledContainerColor = RecruitColors.Border,
                 ),
                 modifier = Modifier.fillMaxSize(),
@@ -574,7 +710,7 @@ private fun ShutterButton(
     }
 }
 
-/** 控制条两侧的小按钮（文字式，比 TextButton 默认高度紧凑） */
+/** 控制条两侧的小按钮（文字式，带触感） */
 @Composable
 private fun MiniAction(
     label: String,
@@ -582,8 +718,12 @@ private fun MiniAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     TextButton(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         enabled = enabled,
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
     ) {
@@ -591,6 +731,7 @@ private fun MiniAction(
             label,
             color = if (enabled) color else color.copy(alpha = 0.35f),
             fontSize = 12.sp,
+            letterSpacing = 0.5.sp,
         )
     }
 }
@@ -601,7 +742,7 @@ private fun MiniAction(
 
 /**
  * 结果面板：收起态在页面底部（可滚动），展开态全屏（固定顶栏 + LazyColumn 内容）。
- * 按保底星级分节（PRTS 式色条标题），组合内干员卡片按自身星级着色、高星在前。
+ * 按保底星级分节（斜切条 + ★ + 组数），组合内干员卡片按自身星级着色、高星在前。
  */
 @Composable
 fun ResultPanel(
@@ -630,42 +771,56 @@ fun ResultPanel(
     }
 }
 
-/** 展开面板固定顶栏：标题 + 组合数 + 收起按钮 */
+/** 展开面板固定顶栏：英文微标 + 标题 + 组合数 + 切角收起按钮 */
 @Composable
 private fun ExpandedTopBar(state: RecruitState) {
     Column {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "公招推荐",
-                    color = RecruitColors.TextMain,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+                MicroLabel(
+                    "Recruitment · Results",
+                    color = RecruitColors.Rare.copy(alpha = 0.8f),
                 )
-                Text(
-                    "${state.topCombos.size} 个组合 · 按保底星级排序",
-                    color = RecruitColors.TextDim,
-                    fontSize = 11.sp,
-                )
+                Spacer(Modifier.height(3.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        "公招推荐",
+                        color = RecruitColors.TextMain,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${state.topCombos.size} 组",
+                        color = RecruitColors.TextDim,
+                        fontSize = 13.sp,
+                        fontFamily = RecruitFonts.Tech,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
             }
-            TextButton(onClick = { state.panelExpanded.value = false }) {
-                Text("收起 ▾", color = RecruitColors.Amber, fontSize = 13.sp)
+            Box(
+                modifier = Modifier
+                    .clip(RecruitShapes.Chip)
+                    .border(1.dp, RecruitColors.Accent.copy(alpha = 0.6f), RecruitShapes.Chip)
+                    .clickable { state.panelExpanded.value = false }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text("收起 ▾", color = RecruitColors.Accent, fontSize = 12.sp)
             }
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(RecruitColors.Border),
-        )
+        TechHairline(accent = RecruitColors.Accent.copy(alpha = 0.6f))
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResultList(
     state: RecruitState,
@@ -673,8 +828,16 @@ private fun ResultList(
     onCorrect: () -> Unit,
     expanded: Boolean,
 ) {
+    val listState = rememberLazyListState()
+    // 新一轮识别落地时回到顶部，避免用户停留在上一组结果的滚动位置
+    LaunchedEffect(state.recognizedTags.value, state.passPath.value, state.elapsedMs.value) {
+        if (state.recognizedTags.value.isNotEmpty()) {
+            listState.scrollToItem(0)
+        }
+    }
     LazyColumn(
         modifier = modifier,
+        state = listState,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -689,27 +852,50 @@ private fun ResultList(
             val groups = combos.groupBy { it.guaranteed }
                 .toSortedMap(compareByDescending { it })
             groups.forEach { (rarity, list) ->
-                item(key = "sec-$rarity") {
-                    RarityHeader(rarity = rarity, count = list.size, starOf = state::starOf)
+                if (expanded) {
+                    // 展开态吸顶：滚动长组合列表时始终知道当前在哪一节
+                    stickyHeader(key = "sec-$rarity") {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .background(RecruitColors.Panel)
+                                .padding(vertical = 3.dp),
+                        ) {
+                            RarityHeader(rarity = rarity, count = list.size, starOf = state::starOf)
+                        }
+                    }
+                } else {
+                    item(key = "sec-$rarity") {
+                        RarityHeader(rarity = rarity, count = list.size, starOf = state::starOf)
+                    }
                 }
                 items(list, key = { combo -> "combo-" + combo.tags.joinToString("|") }) { combo ->
-                    PrtsComboBlock(combo = combo, starOf = state::starOf, glyphs = glyphs)
+                    PrtsComboBlock(
+                        combo = combo,
+                        starOf = state::starOf,
+                        glyphs = glyphs,
+                        modifier = Modifier.animateItem(),
+                    )
                 }
             }
             item(key = "foot") {
-                Text(
-                    "时长保底才是真的保底：标签可能被划掉",
-                    color = RecruitColors.TextDim,
-                    fontSize = 11.sp,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DiamondDot(RecruitColors.TextDim.copy(alpha = 0.5f), Modifier.size(4.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "时长保底才是真的保底：标签可能被划掉",
+                        color = RecruitColors.TextDim,
+                        fontSize = 11.sp,
+                    )
+                }
             }
         } else if (state.noComboMessage.value != null) {
             item(key = "nomsg") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(RecruitColors.Warn.copy(alpha = 0.10f), RoundedCornerShape(8.dp))
-                        .border(1.dp, RecruitColors.Warn.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                        .background(RecruitColors.Warn.copy(alpha = 0.08f), RecruitShapes.Chip)
+                        .border(1.dp, RecruitColors.Warn.copy(alpha = 0.4f), RecruitShapes.Chip)
                         .padding(12.dp),
                 ) {
                     Text(
@@ -727,8 +913,8 @@ private fun ResultList(
 
 /**
  * 结果区头部：识别标签 chips + 修正入口 + 不确定性提示。
- * chips 行可横向滚动（宽度不够时滚动查看，绝不压缩换行 —— 旧版把
- * 第 5 个标签挤成竖排）；「展开」放在修正行右端，不跟 chips 抢宽度。
+ * chips 行可横向滚动（宽度不够时滚动查看，绝不压缩换行）；
+ * 「展开」放在修正行右端，不跟 chips 抢宽度。
  */
 @Composable
 private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Boolean) {
@@ -744,24 +930,64 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 state.recognizedTags.value.take(5).forEach { tag ->
-                    TagChip(tag, compact = !expanded)
+                    TagChip(
+                        tag,
+                        compact = !expanded,
+                        floor = state.singleTagFloor[tag] ?: 0,
+                    )
                 }
             }
             if (state.analyzing.value) {
                 Spacer(Modifier.width(6.dp))
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
-                    color = RecruitColors.Amber,
+                    color = RecruitColors.Accent,
                     strokeWidth = 2.dp,
                 )
             }
         }
+        // 稀有标签提醒：高资/资深在结果区顶部常驻一条信号黄提示
+        val tags = state.recognizedTags.value
+        val rareHint = when {
+            "高级资深干员" in tags -> "高级资深干员 · 9:00 可保底 6★"
+            "资深干员" in tags -> "资深干员 · 9:00 可保底 5★"
+            else -> null
+        }
+        if (rareHint != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp)
+                    .background(RecruitColors.Rare.copy(alpha = 0.10f), RecruitShapes.Chip)
+                    .border(1.dp, RecruitColors.Rare.copy(alpha = 0.35f), RecruitShapes.Chip)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                SlashAccent(RecruitColors.Rare, Modifier.width(5.dp).height(13.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    rareHint,
+                    color = RecruitColors.Rare,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (state.uncertain.value) {
-            Text(
-                "⚠ 识别不完整或含纠错猜测，请对照游戏画面核对",
-                color = RecruitColors.Warn,
-                fontSize = 11.sp,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                DiamondDot(RecruitColors.Warn, Modifier.size(4.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "识别不完整或含纠错猜测，请对照游戏画面核对",
+                    color = RecruitColors.Warn,
+                    fontSize = 11.sp,
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -771,15 +997,15 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
                 onClick = onCorrect,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             ) {
-                Text("修正标签", color = RecruitColors.Amber, fontSize = 12.sp)
+                Text("修正标签", color = RecruitColors.Accent, fontSize = 12.sp)
             }
             if (state.passPath.value.isNotEmpty() && state.passPath.value != "manual") {
-                // 长 passPath（screenshot:geometry+wholeScreen）+ 大字号曾把
-                // 展开按钮挤没（验证 workflow 确认项）：文本权重化 + 单行省略
+                // 长 passPath + 大字号曾把展开按钮挤没：文本权重化 + 单行省略
                 Text(
                     "${state.passPath.value} · ${state.formatElapsed()}",
                     color = RecruitColors.TextDim,
                     fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -792,66 +1018,63 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
                     onClick = { state.panelExpanded.value = true },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 ) {
-                    Text("展开 ▴", color = RecruitColors.Amber, fontSize = 12.sp)
+                    Text("展开 ▴", color = RecruitColors.Accent, fontSize = 12.sp)
                 }
             }
         }
     }
 }
 
-/** 星级分节标题：色条 + ★ 串 + 保底字样 + 组数，下方一条同色细分割线 */
+/** 星级分节标题：斜切色条 + ★ + 保底 + 组数，下方左段高亮的发丝线 */
 @Composable
 private fun RarityHeader(rarity: Int, count: Int, starOf: (Int) -> String) {
     val color = RecruitColors.starColor(rarity)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .width(3.dp)
-                    .height(16.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(color),
-            )
+            SlashAccent(color, Modifier.width(8.dp).height(16.dp))
             Spacer(Modifier.width(8.dp))
             Text(
                 starOf(rarity),
                 color = color,
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.width(6.dp))
             Text("保底", color = color.copy(alpha = 0.8f), fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
-            Text("$count 组", color = RecruitColors.TextDim, fontSize = 11.sp)
+            Text(
+                "$count",
+                color = RecruitColors.TextMain,
+                fontSize = 14.sp,
+                fontFamily = RecruitFonts.Tech,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(" 组", color = RecruitColors.TextDim, fontSize = 10.sp)
         }
-        Spacer(Modifier.height(4.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(color.copy(alpha = 0.18f)),
-        )
+        Spacer(Modifier.height(5.dp))
+        TechHairline(color = color.copy(alpha = 0.15f), accent = color.copy(alpha = 0.7f))
     }
 }
 
-/** 单个组合：标签 chip 行 + 推荐时长 + 说明 + 干员卡片流式网格 */
+/** 单个组合：切角标签 chip + 等宽数字时长徽章 + 说明 + 干员卡片网格 */
 @Composable
 private fun PrtsComboBlock(
     combo: RecruitState.ComboView,
     starOf: (Int) -> String,
     glyphs: Map<String, String>,
+    modifier: Modifier = Modifier,
 ) {
     val accent = RecruitColors.starColor(combo.guaranteed)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .background(RecruitColors.PanelRaised, RoundedCornerShape(8.dp))
+            .background(RecruitColors.PanelRaised, RecruitShapes.Card)
             .border(
                 width = 1.dp,
-                color = if (combo.guaranteed >= 4) accent.copy(alpha = 0.35f) else RecruitColors.Border,
-                shape = RoundedCornerShape(8.dp),
+                color = if (combo.guaranteed >= 4) accent.copy(alpha = 0.4f) else RecruitColors.Border,
+                shape = RecruitShapes.Card,
             )
-            .padding(8.dp),
+            .padding(9.dp),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -860,26 +1083,33 @@ private fun PrtsComboBlock(
             combo.tags.forEach { tag ->
                 Box(
                     modifier = Modifier
-                        .background(RecruitColors.Bg, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .background(RecruitColors.Bg, RecruitShapes.Chip)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
                 ) {
-                    Text(tag, color = RecruitColors.TextMain, fontSize = 11.sp)
+                    Text(tag, color = RecruitColors.TextMain, fontSize = 11.sp, maxLines = 1)
                 }
             }
             Spacer(Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .background(accent.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .background(accent.copy(alpha = 0.12f), RecruitShapes.Chip)
+                    .border(1.dp, accent.copy(alpha = 0.45f), RecruitShapes.Chip)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             ) {
-                Text(combo.time, color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    combo.time,
+                    color = accent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = RecruitFonts.Tech,
+                )
             }
         }
         Text(
             combo.summary,
             color = RecruitColors.TextDim,
             fontSize = 10.sp,
-            modifier = Modifier.padding(top = 3.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
         Spacer(Modifier.height(6.dp))
         OperatorCardFlow(combo = combo, glyphs = glyphs)
@@ -919,23 +1149,24 @@ private fun OperatorCardFlow(
 }
 
 /**
- * PRTS 式干员卡：128px 头像（缺失时色块回退）+ 顶部星级 + 职业角标 + 底部名字。
- * 高星着色边框（6★橙 5★黄 4★紫），低星弱化 —— 高星干员视觉上一眼跳出。
+ * 干员卡：128px 头像 + 顶部稀有度色条 + 星级 + 职业角标 + 底部名字牌。
+ * 切角 + 高星着色（6★橙 5★黄 4★紫），低星弱化。
  */
 @Composable
 private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
     val color = RecruitColors.starColor(rarity)
+    val shape = CutCornerShape(topStart = 6.dp)
     val context = LocalContext.current
     val avatar = remember(name) { Avatars.bitmap(context, name) }
     Column(
         modifier = Modifier
             .width(56.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(shape)
             .background(RecruitColors.Bg)
             .border(
-                width = 1.5.dp,
-                color = color.copy(alpha = if (rarity >= 4) 0.9f else 0.3f),
-                shape = RoundedCornerShape(6.dp),
+                width = 1.dp,
+                color = color.copy(alpha = if (rarity >= 4) 0.8f else 0.25f),
+                shape = shape,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -956,7 +1187,7 @@ private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(color.copy(alpha = 0.25f)),
+                        .background(color.copy(alpha = 0.22f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -967,25 +1198,36 @@ private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
                     )
                 }
             }
-            // 星级条（顶部左，PRTS 风格）
+            // 顶部稀有度色条
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(color)
+                    .align(Alignment.TopCenter),
+            )
+            // 星级（顶部左，半透明底）
             Text(
                 "★".repeat(rarity.coerceIn(1, 6)),
                 color = color,
                 fontSize = 6.5.sp,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .background(Color(0xAA000000))
+                    .padding(top = 2.dp)
+                    .background(Color(0x99000000), CutCornerShape(bottomEnd = 3.dp))
                     .padding(horizontal = 2.dp),
             )
             // 职业角标（顶部右）
             if (glyph != null) {
                 Text(
                     glyph,
-                    color = RecruitColors.TextMain,
+                    color = color,
                     fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .background(Color(0xAA000000))
+                        .padding(top = 2.dp)
+                        .background(Color(0x99000000), CutCornerShape(bottomStart = 3.dp))
                         .padding(horizontal = 2.dp, vertical = 1.dp),
                 )
             }
@@ -1001,7 +1243,7 @@ private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
     }
 }
 
-/** 空态：数据加载提示 / 对准画面提示 */
+/** 空态：菱形准星 + 微标 + 对准提示 */
 @Composable
 private fun EmptyState(state: RecruitState) {
     Column(
@@ -1010,11 +1252,14 @@ private fun EmptyState(state: RecruitState) {
             .padding(top = 22.dp, bottom = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            "⌖",
-            color = RecruitColors.Amber.copy(alpha = 0.35f),
-            fontSize = 34.sp,
+        Box(
+            Modifier
+                .size(16.dp)
+                .graphicsLayer { rotationZ = 45f }
+                .border(1.5.dp, RecruitColors.Accent.copy(alpha = 0.5f)),
         )
+        Spacer(Modifier.height(10.dp))
+        MicroLabel("Align · Tags", color = RecruitColors.Accent.copy(alpha = 0.6f))
         Spacer(Modifier.height(8.dp))
         val err = state.dataError.value
         if (err != null) {
@@ -1031,16 +1276,18 @@ private fun EmptyState(state: RecruitState) {
                 color = RecruitColors.TextDim.copy(alpha = 0.7f),
                 fontSize = 10.sp,
             )
+            Spacer(Modifier.height(6.dp))
+            MicroLabel("Offline · On-device", color = RecruitColors.TextDim.copy(alpha = 0.5f))
         }
     }
 }
 
 @Composable
-fun TagChip(tag: String, compact: Boolean = false) {
+fun TagChip(tag: String, compact: Boolean = false, floor: Int = 0) {
     Box(
         modifier = Modifier
-            .background(RecruitColors.PanelRaised, RoundedCornerShape(4.dp))
-            .border(1.dp, RecruitColors.Border, RoundedCornerShape(4.dp))
+            .background(RecruitColors.PanelRaised, RecruitShapes.Chip)
+            .border(1.dp, RecruitColors.Border, RecruitShapes.Chip)
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
                 vertical = if (compact) 3.dp else 4.dp,
@@ -1051,6 +1298,16 @@ fun TagChip(tag: String, compact: Boolean = false) {
             color = RecruitColors.TextMain,
             fontSize = if (compact) 11.sp else 13.sp,
             maxLines = 1,
+            modifier = Modifier.padding(start = if (floor >= 4) 5.dp else 0.dp),
         )
+        // PRTS 单签保底角标：左上小方块，颜色 = 单选该标签的保底星级
+        if (floor >= 4) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .size(4.dp)
+                    .background(RecruitColors.starColor(floor)),
+            )
+        }
     }
 }
