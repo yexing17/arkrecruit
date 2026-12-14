@@ -47,6 +47,8 @@ class RecruitState {
     val statusLine = mutableStateOf("对准公招标签，点击快门识别")
     val topCombos = mutableStateListOf<ComboView>()
     val noComboMessage = mutableStateOf<String?>(null)
+    /** 当前结果面板顶部的一两行速览（与微信小程序 quickVerdict 同口径） */
+    val panelVerdict = mutableStateOf<RecruitSolver.Verdict?>(null)
 
     // ---- 实时识别（M4）----
     /** 检测到的 chip 四边形（归一化坐标），空列表 = 无检出/不绘制 */
@@ -84,6 +86,7 @@ class RecruitState {
         topCombos.clear()
         noComboMessage.value = null
         val combos = s.analyze(tags.distinct().take(5))
+        panelVerdict.value = s.quickVerdict(combos)
         if (combos.isEmpty()) {
             noComboMessage.value = "这组标签没有可用组合"
             return

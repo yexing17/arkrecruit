@@ -285,6 +285,87 @@ class RecruitSolver(ops: List<Op>) {
         return sb.toString()
     }
 
+    /** 速览的语气分类（UI 上色用） */
+    enum class VerdictTone { SENIOR, STABLE, RISK, MECH, WASTED }
+
+    /**
+     * 选完标签立即给出的一两行速览，不等用户点「计算」。
+     *
+     * 与 render 同口径分类，但用户看到的是即时提示而不是整段报告；
+     * 文案保留「保住标签 / 被划则」的区别（标签可能被划掉是最坑人的点）：
+     *   · 资深系是唯一标签不会被划的情形 → 必得；
+     *   · 稳出（时长兜底 ≥ 必出）→ 保底，被划也不怕；
+     *   · 其他 → 保住标签才有高星，被划则回落到时长保底。
+     * line3 点名其他能必出（4★+）的组合（至多 3 个，超出记数），
+     * 因为用户要据此决定招募时选哪几个标签。
+     */
+    data class Verdict(val line1: String, val line2: String, val line3: String, val tone: VerdictTone)
+
+    fun quickVerdict(combos: List<Combo>, minGood: Int = 4): Verdict? {
+        val good = ArrayList<Combo>()
+        val bad = ArrayList<Combo>()
+        val mech = ArrayList<Combo>()
+        val wasted = ArrayList<Combo>()
+        for (c in combos) {
+            when {
+                c.supportMech -> mech.add(c)
+                c.wastedOnLongRun -> wasted.add(c)
+                c.guaranteed >= minGood -> good.add(c)
+                else -> bad.add(c)
+            }
+        }
+
+        if (good.isEmpty() && bad.isEmpty() && mech.isEmpty()) {
+            return if (wasted.isNotEmpty()) {
+                Verdict("这组标签在长时长招不到人", "只能短时长碰 1~2★", "", VerdictTone.WASTED)
+            } else {
+                null
+            }
+        }
+        if (good.isEmpty() && bad.isEmpty()) {
+            return Verdict("只有 1★ 支援机械", "寻访拿不到 · 只能公招短时长", "", VerdictTone.MECH)
+        }
+
+        val pick = if (good.isNotEmpty()) good[0] else bad[0]
+        val tagsText = pick.label()
+        val ceilingText = " · 最高 " + STAR[pick.ceiling]
+        val seniorLock = pick.tags.contains("资深干员") || pick.tags.contains("高级资深干员")
+
+        // 其他必出（4★+）组合点名：首行已占 good[0]，从 good[1] 起至多 3 个，超出记数
+        val others = good.drop(1)
+        val parts = ArrayList<String>()
+        for (i in others.indices) {
+            if (i >= 3) break
+            parts.add(others[i].label().replace(" + ", "+") + " " + STAR[others[i].guaranteed])
+        }
+        var line3 = ""
+        if (parts.isNotEmpty()) {
+            line3 = "其他必出：" + parts.joinToString("、")
+            if (others.size > 3) line3 += "、…另 " + (others.size - 3) + " 组"
+        }
+
+        return when {
+            seniorLock -> Verdict(
+                "$tagsText → 必得 " + STAR[pick.guaranteed] + ceilingText,
+                "时长必须 9:00 · 标签不会被划",
+                line3,
+                VerdictTone.SENIOR,
+            )
+            pick.timeFloor >= pick.guaranteed -> Verdict(
+                "$tagsText → 保底 " + STAR[pick.timeFloor] + ceilingText,
+                "时长 " + pick.minTime + " · 标签被划也不亏",
+                line3,
+                VerdictTone.STABLE,
+            )
+            else -> Verdict(
+                "$tagsText → 保住标签 " + STAR[pick.guaranteed] + " 起" + ceilingText,
+                "时长 " + pick.minTime + " · 被划则 " + STAR[pick.timeFloor] + " 起",
+                line3,
+                VerdictTone.RISK,
+            )
+        }
+    }
+
     /**
      * 生成给人看的完整报告（结论 → 明细 → 时长参考）。
      */

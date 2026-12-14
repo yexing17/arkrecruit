@@ -114,6 +114,23 @@ fun ManualInputScreen(
             }
         }
 
+        // 实时速览：每点一个标签即求解一次（毫秒级），不用点「计算推荐」。
+        // 与微信小程序已选条同口径，高星风险第三行点名其他必出组合。
+        // key 包含 solver：数据异步加载完成的同一帧里已选集合没变也要重算；
+        // 别用 `solver?.quickVerdict(solver!!...)` 的双重读法
+        val manualSolver = state.solver
+        val manualVerdict = androidx.compose.runtime.remember(state.manualSelected.toList(), manualSolver) {
+            manualSolver?.quickVerdict(manualSolver.analyze(state.manualSelected.toList()))
+        }
+        if (manualVerdict != null) {
+            VerdictCard(
+                manualVerdict,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+        }
+
         // 装饰性微标单独占一行，不跟返回/清空/计数抢顶栏宽度
         MicroLabel(
             "Manual Input · Tags",

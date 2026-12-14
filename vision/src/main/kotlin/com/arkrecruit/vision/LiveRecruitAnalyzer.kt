@@ -161,8 +161,10 @@ class LiveRecruitAnalyzer(
         if (phase == Phase.DONE) {
             // 出结果后不废帧：低频几何监视，场景换了（用户招完/移开）自动回到扫描。
             // 没有这条，用户必须发现「识别停了」再手动点重新识别 —— 体验断裂。
-            // 场景存在性监视保持全幅：它只决定何时允许自动复位，
-            // 不产生投票或结果；带外存在 5-chip 组时保守地保持 DONE。
+            // 场景存在性必须按取景带判定，不能全幅（v0.6.3 修复确认项）：
+            // pickTagGroup 是全局单胜者，带外更大的对齐组会抢占胜者位置，
+            // 带内的正确场景被判成「无场景」→ reset → 重新锁定 → OCR → 出结果，
+            // 静止画面约 7 秒循环一次。过滤与锁定路径同一口径（ScenePresence）。
             doneWatchCounter++
             if (doneWatchCounter >= 10) {
                 doneWatchCounter = 0
@@ -170,10 +172,17 @@ class LiveRecruitAnalyzer(
                 val thr = ChipDetector.adaptiveLuminanceThreshold(display)
                 val view = if (lockedAngle == 0.0) display else
                     FrameGeometry.RotatedRowSource(display, lockedAngle, display.width / 2.0, display.height / 2.0)
-                val watchBoxes = ChipDetector.findDarkBars(view, thr)
-                val watchMedH = watchBoxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
-                val group = ChipDetector.pickTagGroup(watchBoxes, maxOf(8, (watchMedH * 0.4).toInt()))
-                if (group.size == 5) {
+                val cropD = cropInDisplay(image.cropRect, image.width, image.height, image.imageInfo.rotationDegrees)
+                val bandPx = bandRectInDisplay(cropD)
+                val scenePresent = ScenePresence.present(
+                    view = view,
+                    luminanceThreshold = thr,
+                    angleDeg = lockedAngle,
+                    centerX = display.width / 2.0,
+                    centerY = display.height / 2.0,
+                    band = bandPx,
+                )
+                if (scenePresent) {
                     doneEmptyStreak = 0
                 } else {
                     doneEmptyStreak++

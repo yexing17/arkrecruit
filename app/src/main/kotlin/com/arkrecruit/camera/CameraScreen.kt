@@ -972,34 +972,16 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
                 )
             }
         }
-        // 稀有标签提醒：高资/资深在结果区顶部常驻一条信号黄提示
-        val tags = state.recognizedTags.value
-        val rareHint = when {
-            "高级资深干员" in tags -> "高级资深干员 · 9:00 可保底 6★"
-            "资深干员" in tags -> "资深干员 · 9:00 可保底 5★"
-            else -> null
-        }
-        if (rareHint != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        // 速览：一两行结论（保底/风险/最高）+ 其他必出组合点名，
+        // 替代原单行「高资/资深」提示 —— 速览卡的资深语气已覆盖该信息且更完整。
+        val verdict = state.panelVerdict.value
+        if (verdict != null) {
+            VerdictCard(
+                verdict,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .background(RecruitColors.Rare.copy(alpha = 0.10f), RecruitShapes.Chip)
-                    .border(1.dp, RecruitColors.Rare.copy(alpha = 0.35f), RecruitShapes.Chip)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-            ) {
-                SlashAccent(RecruitColors.Rare, Modifier.width(5.dp).height(13.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    rareHint,
-                    color = RecruitColors.Rare,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+                    .padding(top = 6.dp),
+            )
         }
         if (state.uncertain.value) {
             Row(
