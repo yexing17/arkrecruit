@@ -181,20 +181,20 @@ class RecruitState {
         }
     }
 
-    /** 职业标签 → 单字字标（PRTS 卡片右上角的职业角标，数据无职业字段但标签可推导） */
-    private val classTagGlyphs = listOf(
-        "近卫干员" to "卫", "狙击干员" to "狙", "重装干员" to "重",
-        "医疗干员" to "医", "辅助干员" to "辅", "术师干员" to "术",
-        "特种干员" to "特", "先锋干员" to "锋",
+    /** 职业标签 → 职业名（PRTS 风格干员卡左下角的职业标志数据源；数据无职业字段但标签可推导） */
+    private val classTags = listOf(
+        "近卫干员" to "近卫", "狙击干员" to "狙击", "重装干员" to "重装",
+        "医疗干员" to "医疗", "辅助干员" to "辅助", "术师干员" to "术师",
+        "特种干员" to "特种", "先锋干员" to "先锋",
     )
 
-    /** 干员名 → 职业字标（懒构建；数据加载失败时为空表，卡片上不显示角标） */
-    val classGlyph: Map<String, String> by lazy {
+    /** 干员名 → 职业名（懒构建；数据加载失败时为空表，卡片上不显示职业标志） */
+    val classOf: Map<String, String> by lazy {
         val s = solver ?: return@lazy emptyMap()
         val out = HashMap<String, String>()
         for (op in s.ops) {
-            for ((tag, glyph) in classTagGlyphs) {
-                if (tag in op.tags) { out[op.name] = glyph; break }
+            for ((tag, cls) in classTags) {
+                if (tag in op.tags) { out[op.name] = cls; break }
             }
         }
         out

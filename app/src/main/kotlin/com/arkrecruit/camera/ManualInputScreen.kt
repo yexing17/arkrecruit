@@ -67,7 +67,6 @@ fun ManualInputScreen(
             TextButton(onClick = onBack) {
                 Text("← 返回", color = RecruitColors.TextDim)
             }
-            MicroLabel("Manual Input", color = RecruitColors.TextDim.copy(alpha = 0.6f))
             Spacer(Modifier.weight(1f))
             if (state.manualSelected.isNotEmpty()) {
                 TextButton(onClick = { state.clearManual() }) {
@@ -79,6 +78,7 @@ fun ManualInputScreen(
                 color = if (state.manualSelected.isEmpty()) RecruitColors.TextDim else RecruitColors.Accent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
             )
         }
 
@@ -114,6 +114,12 @@ fun ManualInputScreen(
             }
         }
 
+        // 装饰性微标单独占一行，不跟返回/清空/计数抢顶栏宽度
+        MicroLabel(
+            "Manual Input · Tags",
+            color = RecruitColors.TextDim,
+            modifier = Modifier.padding(top = 12.dp),
+        )
         groups.forEach { (title, english, tags) ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,

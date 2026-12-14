@@ -29,3 +29,6 @@ __pycache__/
 
 # 差分测试工作目录
 tools/difftest/work*/
+
+# Kotlin 增量编译缓存
+.kotlin/

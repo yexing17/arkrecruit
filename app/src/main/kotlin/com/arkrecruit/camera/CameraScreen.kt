@@ -848,7 +848,7 @@ private fun ResultList(
         }
         val combos = state.topCombos
         if (combos.isNotEmpty()) {
-            val glyphs = state.classGlyph
+            val classes = state.classOf
             val groups = combos.groupBy { it.guaranteed }
                 .toSortedMap(compareByDescending { it })
             groups.forEach { (rarity, list) ->
@@ -873,7 +873,7 @@ private fun ResultList(
                     PrtsComboBlock(
                         combo = combo,
                         starOf = state::starOf,
-                        glyphs = glyphs,
+                        classes = classes,
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -1061,7 +1061,7 @@ private fun RarityHeader(rarity: Int, count: Int, starOf: (Int) -> String) {
 private fun PrtsComboBlock(
     combo: RecruitState.ComboView,
     starOf: (Int) -> String,
-    glyphs: Map<String, String>,
+    classes: Map<String, String>,
     modifier: Modifier = Modifier,
 ) {
     val accent = RecruitColors.starColor(combo.guaranteed)
@@ -1112,7 +1112,7 @@ private fun PrtsComboBlock(
             modifier = Modifier.padding(top = 4.dp),
         )
         Spacer(Modifier.height(6.dp))
-        OperatorCardFlow(combo = combo, glyphs = glyphs)
+        OperatorCardFlow(combo = combo, classes = classes)
         if (combo.supportMech) {
             Text(
                 "支援机械只有 1:00~3:50 能出，拉长时长必被划",
@@ -1128,7 +1128,7 @@ private fun PrtsComboBlock(
 @Composable
 private fun OperatorCardFlow(
     combo: RecruitState.ComboView,
-    glyphs: Map<String, String>,
+    classes: Map<String, String>,
 ) {
     // 扁平化：(rarity, name) 序列，保持星级降序
     val ops = combo.members.flatMap { (r, names) -> names.map { r to it } }
@@ -1140,7 +1140,7 @@ private fun OperatorCardFlow(
             rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     row.forEach { (rarity, name) ->
-                        OperatorCard(rarity = rarity, name = name, glyph = glyphs[name])
+                        OperatorCard(rarity = rarity, name = name, cls = classes[name])
                     }
                 }
             }
@@ -1153,11 +1153,12 @@ private fun OperatorCardFlow(
  * 切角 + 高星着色（6★橙 5★黄 4★紫），低星弱化。
  */
 @Composable
-private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
+private fun OperatorCard(rarity: Int, name: String, cls: String?) {
     val color = RecruitColors.starColor(rarity)
     val shape = CutCornerShape(topStart = 6.dp)
     val context = LocalContext.current
     val avatar = remember(name) { Avatars.bitmap(context, name) }
+    val classIcon = remember(cls) { ClassIcons.bitmap(context, cls) }
     Column(
         modifier = Modifier
             .width(56.dp)
@@ -1217,19 +1218,34 @@ private fun OperatorCard(rarity: Int, name: String, glyph: String?) {
                     .background(Color(0x99000000), CutCornerShape(bottomEnd = 3.dp))
                     .padding(horizontal = 2.dp),
             )
-            // 职业角标（顶部右）
-            if (glyph != null) {
-                Text(
-                    glyph,
-                    color = color,
-                    fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold,
+            // 职业标志（左下角，PRTS 干员卡习惯）：白线图标 + 半透明黑底方块；
+            // 素材缺失时回退职业首字，保证信息不丢
+            if (cls != null) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 2.dp)
-                        .background(Color(0x99000000), CutCornerShape(bottomStart = 3.dp))
-                        .padding(horizontal = 2.dp, vertical = 1.dp),
-                )
+                        .align(Alignment.BottomStart)
+                        .padding(2.dp)
+                        .size(15.dp)
+                        .background(Color(0x99000000), CutCornerShape(2.dp))
+                        .padding(2.5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (classIcon != null) {
+                        Image(
+                            bitmap = classIcon,
+                            contentDescription = cls,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
+                    } else {
+                        Text(
+                            cls.take(1),
+                            color = RecruitColors.TextMain,
+                            fontSize = 7.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
         Text(
@@ -1259,7 +1275,7 @@ private fun EmptyState(state: RecruitState) {
                 .border(1.5.dp, RecruitColors.Accent.copy(alpha = 0.5f)),
         )
         Spacer(Modifier.height(10.dp))
-        MicroLabel("Align · Tags", color = RecruitColors.Accent.copy(alpha = 0.6f))
+        MicroLabel("Align · Tags", color = RecruitColors.Accent)
         Spacer(Modifier.height(8.dp))
         val err = state.dataError.value
         if (err != null) {
@@ -1277,7 +1293,7 @@ private fun EmptyState(state: RecruitState) {
                 fontSize = 10.sp,
             )
             Spacer(Modifier.height(6.dp))
-            MicroLabel("Offline · On-device", color = RecruitColors.TextDim.copy(alpha = 0.5f))
+            MicroLabel("Offline · On-device", color = RecruitColors.TextDim)
         }
     }
 }
