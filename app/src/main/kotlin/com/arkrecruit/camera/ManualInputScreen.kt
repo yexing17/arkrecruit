@@ -1,8 +1,10 @@
 package com.arkrecruit.camera
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +45,10 @@ fun ManualInputScreen(
         "特性" to listOf("控场", "爆发", "治疗", "支援", "费用回复", "输出", "生存", "群攻", "防护", "减速", "削弱", "快速复活", "位移", "召唤", "支援机械", "元素"),
     )
 
+    // 手动输入页独立于 CameraScreen 组合，必须自己接管返回键 ——
+    // 否则系统返回直接 finish Activity，与「← 返回」行为不一致（确认项）
+    BackHandler { onBack() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -70,9 +76,14 @@ fun ManualInputScreen(
 
         // 已选标签
         if (state.manualSelected.isNotEmpty()) {
+            // 已选标签行可横向滚动：5 个 4 字标签在 360dp 屏已超宽，
+            // 无滚动会把最后一个 chip 压成竖排/空白条（确认项）
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
             ) {
                 state.manualSelected.forEach { tag ->
                     Box(

@@ -39,6 +39,13 @@ class LiveRecruitAnalyzer(
     private val onOverlay: (quads: List<FloatArray>, locked: Boolean) -> Unit,
     private val onProgress: (gen: Int, done: Int, total: Int) -> Unit,
     private val onResult: (gen: Int, tags: List<String>, uncertain: Boolean, passPath: String) -> Unit,
+    // 取景带（display 归一化，相对预览内容 cropRect）。实时检测跑在整幅显示
+    // 平面上，而预览只显示带内区域 —— 带外的 5-chip 组不能驱动锁定/投票/结果，
+    // 否则状态胶囊显示「已锁定」但取景条里一条框都没有。默认全幅 = 旧行为。
+    private val bandLeft: Float = 0f,
+    private val bandTop: Float = 0f,
+    private val bandRight: Float = 1f,
+    private val bandBottom: Float = 1f,
 ) : ImageAnalysis.Analyzer {
 
     private enum class Phase { SCANNING, VOTING, DONE }
@@ -77,6 +84,26 @@ class LiveRecruitAnalyzer(
     /** 当前代际（UI 侧丢弃 reset 后落地的陈旧回调用） */
     fun currentGeneration(): Int = generation
 
+    /**
+     * 5 个 chip 的中心是否都落在取景带内（2% 容差）。
+     * quads 与 UI overlay 同一坐标系：相对预览内容（cropRect）归一化。
+     * 带外的组（其它界面残留、游戏其他栏位）一律不算「识别到 5 个标签」。
+     */
+    private fun groupInBand(quads: List<FloatArray>): Boolean {
+        if (quads.size != 5) return false
+        val m = 0.02f
+        val l = bandLeft - m
+        val t = bandTop - m
+        val r = bandRight + m
+        val b = bandBottom + m
+        for (q in quads) {
+            val cx = (q[0] + q[2] + q[4] + q[6]) / 4f
+            val cy = (q[1] + q[3] + q[5] + q[7]) / 4f
+            if (cx < l || cx > r || cy < t || cy > b) return false
+        }
+        return true
+    }
+
     /** 重置回扫描状态（用户手动「重新识别」或场景变化后调用） */
     fun reset() {
         synchronized(stateLock) {
@@ -113,6 +140,8 @@ class LiveRecruitAnalyzer(
         if (phase == Phase.DONE) {
             // 出结果后不废帧：低频几何监视，场景换了（用户招完/移开）自动回到扫描。
             // 没有这条，用户必须发现「识别停了」再手动点重新识别 —— 体验断裂。
+            // 场景存在性监视保持全幅：它只决定何时允许自动复位，
+            // 不产生投票或结果；带外存在 5-chip 组时保守地保持 DONE。
             doneWatchCounter++
             if (doneWatchCounter >= 10) {
                 doneWatchCounter = 0
@@ -176,11 +205,13 @@ class LiveRecruitAnalyzer(
             }
             q
         }
-        val locked = phase != Phase.SCANNING && det.group.size == 5
+        // 只有完整落在取景带内的 5-chip 组才算数（见 groupInBand）
+        val inBand = groupInBand(quads)
+        val locked = phase != Phase.SCANNING && inBand
         onOverlay(quads, locked)
 
         // ③ 几何稳定性跟踪
-        if (det.group.size == 5) {
+        if (inBand) {
             stableFrames++
         } else {
             stableFrames = 0
@@ -199,7 +230,7 @@ class LiveRecruitAnalyzer(
             (phase == Phase.SCANNING || votingDeadlineMs == 0L ||
                 android.os.SystemClock.elapsedRealtime() < votingDeadlineMs)
 
-        if (needOcr && det.group.size == 5 && phase != Phase.DONE) {
+        if (needOcr && inBand && phase != Phase.DONE) {
             // 拷出 bitmap 再 close —— 代理帧不能带过 analyze()
             val snapshot: Bitmap? = try {
                 image.toBitmap()

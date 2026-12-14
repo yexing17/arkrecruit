@@ -349,6 +349,11 @@ class MainActivity : ComponentActivity() {
                     corrector = state.corrector,
                     engine = engine(),
                     scope = lifecycleScope,
+                    // 实时识别只认取景带内的 5-chip 组（与预览显示一致）
+                    bandLeft = CameraBandPipeline.BandSpec.DEFAULT.left,
+                    bandTop = CameraBandPipeline.BandSpec.DEFAULT.top,
+                    bandRight = CameraBandPipeline.BandSpec.DEFAULT.right,
+                    bandBottom = CameraBandPipeline.BandSpec.DEFAULT.bottom,
                     onOverlay = { quads, locked ->
                         runOnUiThread {
                             state.liveQuads.value = quads
@@ -379,6 +384,12 @@ class MainActivity : ComponentActivity() {
                                 // 时复位；用户原地刷新招募或移向另一界面时守望
                                 // 永不触发，实时识别实质死亡（验证 workflow 确认项）
                                 liveAnalyzer?.reset()
+                                // 被丢弃会话的进度不能留给下一会话：
+                                // reset() 不回调 onProgress，残留的 2/5 会变成
+                                // 孤儿进度条/快门弧（验证 workflow 确认项）
+                                state.liveQuads.value = emptyList()
+                                state.liveLocked.value = false
+                                state.liveProgressDone.value = -1
                             }
                         }
                     },
