@@ -597,7 +597,27 @@ test('quickVerdict：只有支援机械 / 只有 wasted / 多组高星计数', (
 
   const multi = quickVerdict(runtime.solver.analyze(['控场', '远程位']));
   assert.equal(multi.tone, 'risk');
-  assert.ok(multi.line2.indexOf('另 1 组 4★+') > 0, '多组高星应显示另计，实际：' + multi.line2);
+  assert.equal(multi.line3, '其他必出：控场+远程位 4★', '多组高星应在第三行点名，实际：' + multi.line3);
 
   assert.equal(quickVerdict([]), null);
+});
+
+test('quickVerdict：第三行点名其他必出组合，超出记数，无则空', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  // 5 标签全高星池：首行取最佳（含更多标签），其余点名
+  const dense = quickVerdict(runtime.solver.analyze(['控场', '减速', '远程位', '治疗', '位移']));
+  assert.equal(dense.line3, '其他必出：减速+位移 5★、控场+减速+远程位 5★、控场 4★、…另 4 组');
+
+  // 资深系：各资深子组合也能必出，应在第三行列出
+  const senior = quickVerdict(runtime.solver.analyze(['资深干员', '近战位', '输出', '治疗', '位移']));
+  assert.ok(senior.line3.indexOf('资深干员+近战位 5★') >= 0, '资深子组合应点名：' + senior.line3);
+
+  // 普通无高星：第三行为空串，UI 不渲染
+  const plain = quickVerdict(runtime.solver.analyze(['输出']));
+  assert.equal(plain.tone, 'stable');
+  assert.equal(plain.line3, '');
 });

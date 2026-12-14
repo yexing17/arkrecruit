@@ -440,28 +440,44 @@ function quickVerdict(combos, minGood) {
   const seniorLock = isSeniorTags(pick.tags);
   const ceilingText = ' · 最高 ' + starText(ceiling);
 
-  let moreText = '';
-  if (groups.good.length > 1) {
-    moreText = ' · 另 ' + (groups.good.length - 1) + ' 组 4★+';
+  // 其他能必出（4★+）的组合也要点名：用户要据此决定招募时选哪几个标签。
+  // 首行已经占了 good[0]，这里从 good[1] 起列至多 3 个，超出记数。
+  const others = groups.good.slice(1);
+  const parts = [];
+  const TAKE = 3;
+  for (let i = 0; i < others.length && i < TAKE; i++) {
+    const c = others[i];
+    const ct = Array.isArray(c.tags) ? c.tags.join('+') : '';
+    parts.push(ct + ' ' + starText(Number(c.guaranteed) || 0));
+  }
+  let line3 = '';
+  if (parts.length > 0) {
+    line3 = '其他必出：' + parts.join('、');
+    if (others.length > TAKE) {
+      line3 += '、…另 ' + (others.length - TAKE) + ' 组';
+    }
   }
 
   if (seniorLock) {
     return {
       line1: tagsText + ' → 必得 ' + starText(guaranteed) + ceilingText,
-      line2: '时长必须 9:00 · 标签不会被划' + moreText,
+      line2: '时长必须 9:00 · 标签不会被划',
+      line3: line3,
       tone: 'senior',
     };
   }
   if (floor >= guaranteed) {
     return {
       line1: tagsText + ' → 保底 ' + starText(floor) + ceilingText,
-      line2: '时长 ' + time + ' · 标签被划也不亏' + moreText,
+      line2: '时长 ' + time + ' · 标签被划也不亏',
+      line3: line3,
       tone: 'stable',
     };
   }
   return {
     line1: tagsText + ' → 保住标签 ' + starText(guaranteed) + ' 起' + ceilingText,
-    line2: '时长 ' + time + ' · 被划则 ' + starText(floor) + ' 起' + moreText,
+    line2: '时长 ' + time + ' · 被划则 ' + starText(floor) + ' 起',
+    line3: line3,
     tone: 'risk',
   };
 }

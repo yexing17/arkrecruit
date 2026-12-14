@@ -96,6 +96,7 @@
       <view wx:if="{{verdict}}" class="verdict verdict-{{verdict.tone}}">
         <text class="verdict-line1">{{verdict.line1}}</text>
         <text class="verdict-line2">{{verdict.line2}}</text>
+        <text wx:if="{{verdict.line3}}" class="verdict-line3">{{verdict.line3}}</text>
       </view>
     </view>
 

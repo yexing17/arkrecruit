@@ -854,6 +854,22 @@
   line-height: 1.5;
 }
 
+.verdict-line3 {
+  display: block;
+  font-size: 22rpx;
+  color: #A8BFD4;
+  line-height: 1.5;
+  margin-top: 4rpx;
+}
+
+.verdict-senior .verdict-line3 {
+  color: #D4BB88;
+}
+
+.verdict-stable .verdict-line3 {
+  color: #8FD4B2;
+}
+
 .verdict-senior {
   border-left-color: #E0B55C;
 }
