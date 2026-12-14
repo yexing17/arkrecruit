@@ -12,8 +12,8 @@ import org.json.JSONObject
  * 素材版权属鹰角网络（assets/avatars/NOTICE.txt），经 PRTS.wiki 分发，
  * 非商业 fan 工具用途。缺失头像的干员返回 null，UI 回退为色块卡片。
  *
- * 解码成本：96px WebP 每张 <1ms 级，但同一干员在多个组合里重复出现，
- * 用进程级缓存避免重复解码；156 张全缓存也只占 ~5MB 内存，
+ * 解码成本：128px WebP 每张 <1ms 级，但同一干员在多个组合里重复出现，
+ * 用进程级缓存避免重复解码；156 张全缓存也只占 ~9MB 内存，
  * 不设 LRU 上限 —— 解码过的全是用户正在看的。
  */
 object Avatars {

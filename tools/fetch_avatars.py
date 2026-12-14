@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-从 PRTS.wiki 抓取公招干员头像，压缩为 96px WebP 打进 app assets。
+从 PRTS.wiki 抓取公招干员头像，压缩为 128px WebP 打进 app assets。
 
 流程：
   1. 读取 app/src/main/assets/operators.json 的干员名单；
@@ -109,9 +109,9 @@ def main():
             img.load()  # 强制解码校验 —— 不信任数据在这里爆炸而不是进资产
             img = img.convert("RGBA")
             # 等比缩放到 96px 宽（头像源多为 120~180px 正方形）
-            if img.width > 96:
-                h = round(img.height * 96 / img.width)
-                img = img.resize((96, h), Image.LANCZOS)
+            if img.width > 128:
+                h = round(img.height * 128 / img.width)
+                img = img.resize((128, h), Image.LANCZOS)
             fname = safe_filename(name)
             out_path = os.path.join(OUT_DIR, fname)
             img.save(out_path, "WEBP", quality=82, method=6)

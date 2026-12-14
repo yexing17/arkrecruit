@@ -55,10 +55,16 @@ fun ManualInputScreen(
                 Text("← 返回", color = RecruitColors.TextDim)
             }
             Spacer(Modifier.weight(1f))
+            if (state.manualSelected.isNotEmpty()) {
+                TextButton(onClick = { state.clearManual() }) {
+                    Text("清空", color = RecruitColors.TextDim, fontSize = 12.sp)
+                }
+            }
             Text(
                 "已选 ${state.manualSelected.size}/5",
-                color = RecruitColors.TextDim,
+                color = if (state.manualSelected.isEmpty()) RecruitColors.TextDim else RecruitColors.Amber,
                 fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
             )
         }
 
@@ -71,12 +77,16 @@ fun ManualInputScreen(
                 state.manualSelected.forEach { tag ->
                     Box(
                         modifier = Modifier
-                            .background(RecruitColors.Amber.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                            .border(1.dp, RecruitColors.Amber, RoundedCornerShape(4.dp))
+                            .background(RecruitColors.Amber, RoundedCornerShape(4.dp))
                             .clickable { state.onManualToggle(tag) }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        Text(tag, color = RecruitColors.Amber, fontSize = 13.sp)
+                        Text(
+                            tag,
+                            color = RecruitColors.Bg,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
@@ -142,7 +152,7 @@ private fun TagFlowRows(
                 Box(
                     modifier = Modifier
                         .background(
-                            if (isSel) RecruitColors.Amber.copy(alpha = 0.2f) else RecruitColors.PanelRaised,
+                            if (isSel) RecruitColors.Amber else RecruitColors.PanelRaised,
                             RoundedCornerShape(4.dp),
                         )
                         .border(
@@ -156,11 +166,12 @@ private fun TagFlowRows(
                     Text(
                         tag,
                         color = when {
-                            isSel -> RecruitColors.Amber
+                            isSel -> RecruitColors.Bg
                             enabled -> RecruitColors.TextMain
                             else -> RecruitColors.TextDim.copy(alpha = 0.4f)
                         },
                         fontSize = 13.sp,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier.padding(end = if (floor >= 4) 4.dp else 0.dp),
                     )
                     if (floor >= 4) {
