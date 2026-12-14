@@ -1,0 +1,37 @@
+/**
+ * 全局基础样式：深色方舟风。
+ * 页面级细节（面板、标签、结果卡、时长表）在 pages/index/index.wxss。
+ */
+
+page {
+  background: #0E1218;
+  color: #E8EEF5;
+  font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+view,
+text,
+button,
+switch {
+  box-sizing: border-box;
+}
+
+/* 菱形信号点：全页复用的方舟风小装饰 */
+.diamond {
+  width: 10rpx;
+  height: 10rpx;
+  background: #18D1FF;
+  transform: rotate(45deg);
+}
+
+.diamond.is-muted {
+  background: #47525E;
+}
+
+.diamond.is-warn {
+  background: #FFD800;
+}

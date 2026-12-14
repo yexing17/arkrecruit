@@ -1,0 +1,482 @@
+AMBIGUOUS 支援,资深干员
+IN=近卫干员 | norm=近卫干员 | plaus=近卫干员 | exact=true | hasExact=近卫干员 | extract=近卫干员
+IN= 近卫干员  | norm=近卫干员 | plaus=近卫干员 | exact=true | hasExact=近卫干员 | extract=近卫干员
+IN=（近卫干员） | norm=近卫干员 | plaus=近卫干员 | exact=true | hasExact=近卫干员 | extract=近卫干员
+IN=卫干员 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=
+IN=近干员 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=
+IN=近卫员 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=
+IN=近卫干 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近衛干员 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近卫千员 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近卫干元 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近卫 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=干员 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=近卫是员 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近卫干这 | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=近卫干员狙击干员 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=近卫干员/狙击干员
+IN=狙击干员 | norm=狙击干员 | plaus=狙击干员 | exact=true | hasExact=狙击干员 | extract=狙击干员
+IN= 狙击干员  | norm=狙击干员 | plaus=狙击干员 | exact=true | hasExact=狙击干员 | extract=狙击干员
+IN=（狙击干员） | norm=狙击干员 | plaus=狙击干员 | exact=true | hasExact=狙击干员 | extract=狙击干员
+IN=击干员 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=
+IN=狙干员 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=
+IN=狙击员 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=
+IN=狙击干 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=阻击干员 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=狙击千员 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=狙击干元 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=狙击 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=们击干员 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=不击干员 | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=狙击干员防护 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=狙击干员/防护
+IN=重装干员 | norm=重装干员 | plaus=重装干员 | exact=true | hasExact=重装干员 | extract=重装干员
+IN= 重装干员  | norm=重装干员 | plaus=重装干员 | exact=true | hasExact=重装干员 | extract=重装干员
+IN=（重装干员） | norm=重装干员 | plaus=重装干员 | exact=true | hasExact=重装干员 | extract=重装干员
+IN=装干员 | norm=重装干员 | plaus= | exact=false | hasExact= | extract=
+IN=重干员 | norm=重装干员 | plaus= | exact=false | hasExact= | extract=
+IN=重装员 | norm=重装干员 | plaus= | exact=false | hasExact= | extract=
+IN=重装干 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=垂装干员 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重裝干员 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重装千员 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重装干元 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重装 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=他装干员 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重的干员 | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=重装干员重装干员 | norm=重装干员 | plaus= | exact=false | hasExact= | extract=重装干员
+IN=医疗干员 | norm=医疗干员 | plaus=医疗干员 | exact=true | hasExact=医疗干员 | extract=医疗干员
+IN= 医疗干员  | norm=医疗干员 | plaus=医疗干员 | exact=true | hasExact=医疗干员 | extract=医疗干员
+IN=（医疗干员） | norm=医疗干员 | plaus=医疗干员 | exact=true | hasExact=医疗干员 | extract=医疗干员
+IN=疗干员 | norm=医疗干员 | plaus= | exact=false | hasExact= | extract=
+IN=医干员 | norm=医疗干员 | plaus= | exact=false | hasExact= | extract=
+IN=医疗员 | norm=医疗干员 | plaus= | exact=false | hasExact= | extract=
+IN=医疗干 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=医疗千员 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=医疗干元 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=医疗 | norm=医疗干员 | plaus=治疗/医疗干员 | exact=false | hasExact= | extract=
+IN=医疗干人 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=了疗干员 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=医疗干员重装干员 | norm=重装干员 | plaus= | exact=false | hasExact= | extract=重装干员/医疗干员
+IN=辅助干员 | norm=辅助干员 | plaus=辅助干员 | exact=true | hasExact=辅助干员 | extract=辅助干员
+IN= 辅助干员  | norm=辅助干员 | plaus=辅助干员 | exact=true | hasExact=辅助干员 | extract=辅助干员
+IN=（辅助干员） | norm=辅助干员 | plaus=辅助干员 | exact=true | hasExact=辅助干员 | extract=辅助干员
+IN=助干员 | norm=辅助干员 | plaus= | exact=false | hasExact= | extract=
+IN=辅干员 | norm=辅助干员 | plaus= | exact=false | hasExact= | extract=
+IN=辅助员 | norm=辅助干员 | plaus= | exact=false | hasExact= | extract=
+IN=辅助干 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=辅助千员 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=辅助干元 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=辅助 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=辅助干的 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=了助干员 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=辅助干员削弱 | norm=辅助干员 | plaus= | exact=false | hasExact= | extract=辅助干员/削弱
+IN=术师干员 | norm=术师干员 | plaus=术师干员 | exact=true | hasExact=术师干员 | extract=术师干员
+IN= 术师干员  | norm=术师干员 | plaus=术师干员 | exact=true | hasExact=术师干员 | extract=术师干员
+IN=（术师干员） | norm=术师干员 | plaus=术师干员 | exact=true | hasExact=术师干员 | extract=术师干员
+IN=师干员 | norm=术师干员 | plaus= | exact=false | hasExact= | extract=
+IN=术干员 | norm=术师干员 | plaus= | exact=false | hasExact= | extract=
+IN=术师员 | norm=术师干员 | plaus= | exact=false | hasExact= | extract=
+IN=术师干 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=朮师干员 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=术师千员 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=术师干元 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=术师 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=有师干员 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=术师干的 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=术师干员先锋干员 | norm=术师干员 | plaus= | exact=false | hasExact= | extract=术师干员/先锋干员
+IN=特种干员 | norm=特种干员 | plaus=特种干员 | exact=true | hasExact=特种干员 | extract=特种干员
+IN= 特种干员  | norm=特种干员 | plaus=特种干员 | exact=true | hasExact=特种干员 | extract=特种干员
+IN=（特种干员） | norm=特种干员 | plaus=特种干员 | exact=true | hasExact=特种干员 | extract=特种干员
+IN=种干员 | norm=特种干员 | plaus= | exact=false | hasExact= | extract=
+IN=特干员 | norm=特种干员 | plaus= | exact=false | hasExact= | extract=
+IN=特种员 | norm=特种干员 | plaus= | exact=false | hasExact= | extract=
+IN=特种干 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=特种千员 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=特种干元 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=特种 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=他种干员 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=特我干员 | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=特种干员支援 | norm=特种干员 | plaus= | exact=false | hasExact= | extract=特种干员/支援
+IN=先锋干员 | norm=先锋干员 | plaus=先锋干员 | exact=true | hasExact=先锋干员 | extract=先锋干员
+IN= 先锋干员  | norm=先锋干员 | plaus=先锋干员 | exact=true | hasExact=先锋干员 | extract=先锋干员
+IN=（先锋干员） | norm=先锋干员 | plaus=先锋干员 | exact=true | hasExact=先锋干员 | extract=先锋干员
+IN=锋干员 | norm=先锋干员 | plaus= | exact=false | hasExact= | extract=
+IN=先干员 | norm=先锋干员 | plaus= | exact=false | hasExact= | extract=
+IN=先锋员 | norm=先锋干员 | plaus= | exact=false | hasExact= | extract=
+IN=先锋干 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先鋒干员 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先锋千员 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先锋干元 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先锋 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先他干员 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=有锋干员 | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=先锋干员远程位 | norm=先锋干员 | plaus= | exact=false | hasExact= | extract=先锋干员/远程位
+IN=近战位 | norm=近战位 | plaus=近战位 | exact=true | hasExact=近战位 | extract=近战位
+IN= 近战位  | norm=近战位 | plaus=近战位 | exact=true | hasExact=近战位 | extract=近战位
+IN=（近战位） | norm=近战位 | plaus=近战位 | exact=true | hasExact=近战位 | extract=近战位
+IN=战位 | norm=近战位 | plaus= | exact=false | hasExact= | extract=
+IN=近位 | norm=近战位 | plaus= | exact=false | hasExact= | extract=
+IN=近战 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=近战佗 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=近战们 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=近战是 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=近战位医疗干员 | norm=医疗干员 | plaus= | exact=false | hasExact= | extract=医疗干员/近战位
+IN=远程位 | norm=远程位 | plaus=远程位 | exact=true | hasExact=远程位 | extract=远程位
+IN= 远程位  | norm=远程位 | plaus=远程位 | exact=true | hasExact=远程位 | extract=远程位
+IN=（远程位） | norm=远程位 | plaus=远程位 | exact=true | hasExact=远程位 | extract=远程位
+IN=程位 | norm=远程位 | plaus= | exact=false | hasExact= | extract=
+IN=远位 | norm=远程位 | plaus= | exact=false | hasExact= | extract=
+IN=远程 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=远程佗 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=远程有 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=远程了 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=远程位爆发 | norm=远程位 | plaus= | exact=false | hasExact= | extract=远程位/爆发
+IN=控场 | norm=控场 | plaus=控场 | exact=true | hasExact=控场 | extract=控场
+IN= 控场  | norm=控场 | plaus=控场 | exact=true | hasExact=控场 | extract=控场
+IN=（控场） | norm=控场 | plaus=控场 | exact=true | hasExact=控场 | extract=控场
+IN=场 | norm=控场 | plaus= | exact=false | hasExact= | extract=
+IN=控 | norm=控场 | plaus= | exact=false | hasExact= | extract=
+IN=空场 | norm=控场 | plaus=控场 | exact=false | hasExact= | extract=
+IN=控場 | norm=控场 | plaus=控场 | exact=false | hasExact= | extract=
+IN=他场 | norm=控场 | plaus=控场 | exact=false | hasExact= | extract=
+IN=有场 | norm=控场 | plaus=控场 | exact=false | hasExact= | extract=
+IN=控场狙击干员 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=狙击干员/控场
+IN=爆发 | norm=爆发 | plaus=爆发 | exact=true | hasExact=爆发 | extract=爆发
+IN= 爆发  | norm=爆发 | plaus=爆发 | exact=true | hasExact=爆发 | extract=爆发
+IN=（爆发） | norm=爆发 | plaus=爆发 | exact=true | hasExact=爆发 | extract=爆发
+IN=发 | norm=爆发 | plaus= | exact=false | hasExact= | extract=
+IN=爆 | norm=爆发 | plaus= | exact=false | hasExact= | extract=
+IN=在发 | norm=爆发 | plaus=爆发 | exact=false | hasExact= | extract=
+IN=爆上 | norm=爆发 | plaus=爆发 | exact=false | hasExact= | extract=
+IN=爆发控场 | norm=控场 | plaus= | exact=false | hasExact= | extract=控场/爆发
+IN=治疗 | norm=治疗 | plaus=治疗 | exact=true | hasExact=治疗 | extract=治疗
+IN= 治疗  | norm=治疗 | plaus=治疗 | exact=true | hasExact=治疗 | extract=治疗
+IN=（治疗） | norm=治疗 | plaus=治疗 | exact=true | hasExact=治疗 | extract=治疗
+IN=疗 | norm=治疗 | plaus= | exact=false | hasExact= | extract=
+IN=治 | norm=治疗 | plaus= | exact=false | hasExact= | extract=
+IN=治有 | norm=治疗 | plaus=治疗 | exact=false | hasExact= | extract=
+IN=治不 | norm=治疗 | plaus=治疗 | exact=false | hasExact= | extract=
+IN=治疗远程位 | norm=远程位 | plaus= | exact=false | hasExact= | extract=远程位/治疗
+IN=支援 | norm=支援 | plaus=支援/支援机械 | exact=true | hasExact=支援 | extract=支援
+IN= 支援  | norm=支援 | plaus=支援/支援机械 | exact=true | hasExact=支援 | extract=支援
+IN=（支援） | norm=支援 | plaus=支援/支援机械 | exact=true | hasExact=支援 | extract=支援
+IN=援 | norm=支援 | plaus= | exact=false | hasExact= | extract=
+IN=支 | norm=支援 | plaus= | exact=false | hasExact= | extract=
+IN=支揾 | norm=支援 | plaus=支援 | exact=false | hasExact= | extract=
+IN=上援 | norm=支援 | plaus=支援 | exact=false | hasExact= | extract=
+IN=个援 | norm=支援 | plaus=支援 | exact=false | hasExact= | extract=
+IN=支援支援机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=支援机械/支援
+IN=费用回复 | norm=费用回复 | plaus=费用回复 | exact=true | hasExact=费用回复 | extract=费用回复
+IN= 费用回复  | norm=费用回复 | plaus=费用回复 | exact=true | hasExact=费用回复 | extract=费用回复
+IN=（费用回复） | norm=费用回复 | plaus=费用回复 | exact=true | hasExact=费用回复 | extract=费用回复
+IN=用回复 | norm=费用回复 | plaus= | exact=false | hasExact= | extract=
+IN=费回复 | norm=费用回复 | plaus= | exact=false | hasExact= | extract=
+IN=费用复 | norm=费用回复 | plaus= | exact=false | hasExact= | extract=
+IN=费用回 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=赞用回复 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=费用回夏 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=费用 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=回复 | norm=费用回复 | plaus= | exact=false | hasExact= | extract=
+IN=费一回复 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=费用他复 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=费用回复输出 | norm=费用回复 | plaus= | exact=false | hasExact= | extract=费用回复/输出
+IN=输出 | norm=输出 | plaus=输出 | exact=true | hasExact=输出 | extract=输出
+IN= 输出  | norm=输出 | plaus=输出 | exact=true | hasExact=输出 | extract=输出
+IN=（输出） | norm=输出 | plaus=输出 | exact=true | hasExact=输出 | extract=输出
+IN=出 | norm=输出 | plaus= | exact=false | hasExact= | extract=
+IN=输 | norm=输出 | plaus= | exact=false | hasExact= | extract=
+IN=输个 | norm=输出 | plaus=输出 | exact=false | hasExact= | extract=
+IN=输我 | norm=输出 | plaus=输出 | exact=false | hasExact= | extract=
+IN=输出减速 | norm=输出 | plaus= | exact=false | hasExact= | extract=输出/减速
+IN=生存 | norm=生存 | plaus=生存 | exact=true | hasExact=生存 | extract=生存
+IN= 生存  | norm=生存 | plaus=生存 | exact=true | hasExact=生存 | extract=生存
+IN=（生存） | norm=生存 | plaus=生存 | exact=true | hasExact=生存 | extract=生存
+IN=存 | norm=生存 | plaus= | exact=false | hasExact= | extract=
+IN=生 | norm=生存 | plaus= | exact=false | hasExact= | extract=
+IN=一存 | norm=生存 | plaus=生存 | exact=false | hasExact= | extract=
+IN=生是 | norm=生存 | plaus=生存 | exact=false | hasExact= | extract=
+IN=生存支援机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=支援机械/生存
+IN=群攻 | norm=群攻 | plaus=群攻 | exact=true | hasExact=群攻 | extract=群攻
+IN= 群攻  | norm=群攻 | plaus=群攻 | exact=true | hasExact=群攻 | extract=群攻
+IN=（群攻） | norm=群攻 | plaus=群攻 | exact=true | hasExact=群攻 | extract=群攻
+IN=攻 | norm=群攻 | plaus= | exact=false | hasExact= | extract=
+IN=群 | norm=群攻 | plaus= | exact=false | hasExact= | extract=
+IN=羣攻 | norm=群攻 | plaus=群攻 | exact=false | hasExact= | extract=
+IN=群功 | norm=群攻 | plaus=群攻 | exact=false | hasExact= | extract=
+IN=群是 | norm=群攻 | plaus=群攻 | exact=false | hasExact= | extract=
+IN=群人 | norm=群攻 | plaus=群攻 | exact=false | hasExact= | extract=
+IN=群攻狙击干员 | norm=狙击干员 | plaus= | exact=false | hasExact= | extract=狙击干员/群攻
+IN=防护 | norm=防护 | plaus=防护 | exact=true | hasExact=防护 | extract=防护
+IN= 防护  | norm=防护 | plaus=防护 | exact=true | hasExact=防护 | extract=防护
+IN=（防护） | norm=防护 | plaus=防护 | exact=true | hasExact=防护 | extract=防护
+IN=护 | norm=防护 | plaus= | exact=false | hasExact= | extract=
+IN=防 | norm=防护 | plaus= | exact=false | hasExact= | extract=
+IN=上护 | norm=防护 | plaus=防护 | exact=false | hasExact= | extract=
+IN=防不 | norm=防护 | plaus=防护 | exact=false | hasExact= | extract=
+IN=防护位移 | norm=防护 | plaus= | exact=false | hasExact= | extract=防护/位移
+IN=减速 | norm=减速 | plaus=减速 | exact=true | hasExact=减速 | extract=减速
+IN= 减速  | norm=减速 | plaus=减速 | exact=true | hasExact=减速 | extract=减速
+IN=（减速） | norm=减速 | plaus=减速 | exact=true | hasExact=减速 | extract=减速
+IN=速 | norm=减速 | plaus= | exact=false | hasExact= | extract=
+IN=减 | norm=减速 | plaus= | exact=false | hasExact= | extract=
+IN=减遡 | norm=减速 | plaus=减速 | exact=false | hasExact= | extract=
+IN=减有 | norm=减速 | plaus=减速 | exact=false | hasExact= | extract=
+IN=减速元素 | norm=减速 | plaus= | exact=false | hasExact= | extract=减速/元素
+IN=削弱 | norm=削弱 | plaus=削弱 | exact=true | hasExact=削弱 | extract=削弱
+IN= 削弱  | norm=削弱 | plaus=削弱 | exact=true | hasExact=削弱 | extract=削弱
+IN=（削弱） | norm=削弱 | plaus=削弱 | exact=true | hasExact=削弱 | extract=削弱
+IN=弱 | norm=削弱 | plaus= | exact=false | hasExact= | extract=
+IN=削 | norm=削弱 | plaus= | exact=false | hasExact= | extract=
+IN=削一 | norm=削弱 | plaus=削弱 | exact=false | hasExact= | extract=
+IN=我弱 | norm=削弱 | plaus=削弱 | exact=false | hasExact= | extract=
+IN=削弱输出 | norm=输出 | plaus= | exact=false | hasExact= | extract=输出/削弱
+IN=快速复活 | norm=快速复活 | plaus=快速复活 | exact=true | hasExact=快速复活 | extract=快速复活
+IN= 快速复活  | norm=快速复活 | plaus=快速复活 | exact=true | hasExact=快速复活 | extract=快速复活
+IN=（快速复活） | norm=快速复活 | plaus=快速复活 | exact=true | hasExact=快速复活 | extract=快速复活
+IN=速复活 | norm=快速复活 | plaus= | exact=false | hasExact= | extract=
+IN=快复活 | norm=快速复活 | plaus= | exact=false | hasExact= | extract=
+IN=快速活 | norm=快速复活 | plaus= | exact=false | hasExact= | extract=
+IN=快速复 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=快遡复活 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=快速夏活 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=快速 | norm=快速复活 | plaus=减速/快速复活 | exact=false | hasExact= | extract=
+IN=复活 | norm=快速复活 | plaus= | exact=false | hasExact= | extract=
+IN=的速复活 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=快速这活 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=快速复活防护 | norm=快速复活 | plaus= | exact=false | hasExact= | extract=快速复活/防护
+IN=位移 | norm=位移 | plaus=位移 | exact=true | hasExact=位移 | extract=位移
+IN= 位移  | norm=位移 | plaus=位移 | exact=true | hasExact=位移 | extract=位移
+IN=（位移） | norm=位移 | plaus=位移 | exact=true | hasExact=位移 | extract=位移
+IN=移 | norm=位移 | plaus= | exact=false | hasExact= | extract=
+IN=位 | norm=位移 | plaus= | exact=false | hasExact= | extract=
+IN=佗移 | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=位栘 | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=位我 | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=位这 | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=位移爆发 | norm=爆发 | plaus= | exact=false | hasExact= | extract=爆发/位移
+IN=召唤 | norm=召唤 | plaus=召唤 | exact=true | hasExact=召唤 | extract=召唤
+IN= 召唤  | norm=召唤 | plaus=召唤 | exact=true | hasExact=召唤 | extract=召唤
+IN=（召唤） | norm=召唤 | plaus=召唤 | exact=true | hasExact=召唤 | extract=召唤
+IN=唤 | norm=召唤 | plaus= | exact=false | hasExact= | extract=
+IN=召 | norm=召唤 | plaus= | exact=false | hasExact= | extract=
+IN=在唤 | norm=召唤 | plaus=召唤 | exact=false | hasExact= | extract=
+IN=召是 | norm=召唤 | plaus=召唤 | exact=false | hasExact= | extract=
+IN=召唤减速 | norm=减速 | plaus= | exact=false | hasExact= | extract=减速/召唤
+IN=支援机械 | norm=支援机械 | plaus=支援机械 | exact=true | hasExact=支援机械 | extract=支援机械
+IN= 支援机械  | norm=支援机械 | plaus=支援机械 | exact=true | hasExact=支援机械 | extract=支援机械
+IN=（支援机械） | norm=支援机械 | plaus=支援机械 | exact=true | hasExact=支援机械 | extract=支援机械
+IN=援机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=
+IN=支机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=
+IN=支援械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=支援
+IN=支援机 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=支揾机械 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=
+IN=支援机槭 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=
+IN=在援机械 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=
+IN=了援机械 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=
+IN=支援机械支援机械 | norm=支援机械 | plaus= | exact=false | hasExact= | extract=支援机械/支援
+IN=元素 | norm=元素 | plaus=元素 | exact=true | hasExact=元素 | extract=元素
+IN= 元素  | norm=元素 | plaus=元素 | exact=true | hasExact=元素 | extract=元素
+IN=（元素） | norm=元素 | plaus=元素 | exact=true | hasExact=元素 | extract=元素
+IN=素 | norm=元素 | plaus= | exact=false | hasExact= | extract=
+IN=元 | norm=元素 | plaus= | exact=false | hasExact= | extract=
+IN=元是 | norm=元素 | plaus=元素 | exact=false | hasExact= | extract=
+IN=人素 | norm=元素 | plaus=元素 | exact=false | hasExact= | extract=
+IN=元素治疗 | norm=治疗 | plaus= | exact=false | hasExact= | extract=治疗/元素
+IN=新手 | norm=新手 | plaus=新手 | exact=true | hasExact=新手 | extract=新手
+IN= 新手  | norm=新手 | plaus=新手 | exact=true | hasExact=新手 | extract=新手
+IN=（新手） | norm=新手 | plaus=新手 | exact=true | hasExact=新手 | extract=新手
+IN=手 | norm=新手 | plaus= | exact=false | hasExact= | extract=
+IN=新 | norm=新手 | plaus= | exact=false | hasExact= | extract=
+IN=新一 | norm=新手 | plaus=新手 | exact=false | hasExact= | extract=
+IN=在手 | norm=新手 | plaus=新手 | exact=false | hasExact= | extract=
+IN=新手治疗 | norm=治疗 | plaus= | exact=false | hasExact= | extract=治疗/新手
+IN=资深干员 | norm=资深干员 | plaus=资深干员 | exact=true | hasExact=资深干员 | extract=资深干员
+IN= 资深干员  | norm=资深干员 | plaus=资深干员 | exact=true | hasExact=资深干员 | extract=资深干员
+IN=（资深干员） | norm=资深干员 | plaus=资深干员 | exact=true | hasExact=资深干员 | extract=资深干员
+IN=深干员 | norm=资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=资干员 | norm=资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=资深员 | norm=资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=资深干 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=姿深干员 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资探干员 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深千员 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深干元 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深 | norm=null | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深是员 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深干们 | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=资深干员群攻 | norm=资深干员 | plaus= | exact=false | hasExact= | extract=资深干员/群攻
+IN=高级资深干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=true | hasExact=高级资深干员 | extract=高级资深干员
+IN= 高级资深干员  | norm=高级资深干员 | plaus=高级资深干员 | exact=true | hasExact=高级资深干员 | extract=高级资深干员
+IN=（高级资深干员） | norm=高级资深干员 | plaus=高级资深干员 | exact=true | hasExact=高级资深干员 | extract=高级资深干员
+IN=级资深干员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=资深干员
+IN=高资深干员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=资深干员
+IN=高级深干员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=高级资干员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=高级资深员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=高级资深干 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级姿深干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资探干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资深千员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资深干元 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资深 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级个深干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资不干员 | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=高级资深干员快速复活 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=高级资深干员/快速复活
+IN=高级资深干员⏎治疗 | norm=高级资深干员 | plaus= | exact=true | hasExact=治疗,高级资深干员 | extract=高级资深干员/治疗
+IN=近战⏎位移 | norm=近战位 | plaus= | exact=true | hasExact=位移 | extract=位移
+IN=资深⏎干员 | norm=null | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=先锋干员⏎辅助干员 | norm=先锋干员 | plaus= | exact=true | hasExact=辅助干员,先锋干员 | extract=先锋干员/辅助干员
+IN=重装干员⏎术师干员 | norm=重装干员 | plaus= | exact=true | hasExact=重装干员,术师干员 | extract=重装干员/术师干员
+IN=元素⏎新手 | norm=元素 | plaus= | exact=true | hasExact=元素,新手 | extract=元素/新手
+IN=快速复活⏎近卫干员 | norm=快速复活 | plaus= | exact=true | hasExact=近卫干员,快速复活 | extract=快速复活/近卫干员
+IN=高 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=高級 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN= | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=  | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=123 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=招募 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=公开招募 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=开始招募 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=职业需求 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=位移位移 | norm=位移 | plaus= | exact=false | hasExact= | extract=位移
+IN=元素元素 | norm=元素 | plaus= | exact=false | hasExact= | extract=元素
+IN=新干员 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=a | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=abc | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=★ | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=干员干员 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN= 支援机槭  | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=（支援机槭） | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN= 支揾机械  | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=
+IN=（支揾机械） | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=
+IN=支援机棫 | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN= 支援机棫  | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=（支援机棫） | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=高级资深深干员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN= 高级资深深干员  | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=（高级资深深干员） | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=
+IN=高级资深干员员 | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=高级资深干员
+IN= 高级资深干员员  | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=高级资深干员
+IN=（高级资深干员员） | norm=高级资深干员 | plaus= | exact=false | hasExact= | extract=高级资深干员
+IN= 高级姿深干员  | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN=（高级姿深干员） | norm=高级资深干员 | plaus=高级资深干员 | exact=false | hasExact= | extract=
+IN= 姿深干员  | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=（姿深干员） | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN= 资深干元  | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN=（资深干元） | norm=资深干员 | plaus=资深干员 | exact=false | hasExact= | extract=
+IN= 费用回夏  | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=（费用回夏） | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN= 赞用回复  | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=（赞用回复） | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=费用回覆 | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN= 费用回覆  | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN=（费用回覆） | norm=费用回复 | plaus=费用回复 | exact=false | hasExact= | extract=
+IN= 快速夏活  | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=（快速夏活） | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=抉速复活 | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN= 抉速复活  | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=（抉速复活） | norm=快速复活 | plaus=快速复活 | exact=false | hasExact= | extract=
+IN=近战立 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN= 近战立  | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=（近战立） | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=近站位 | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN= 近站位  | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=（近站位） | norm=近战位 | plaus=近战位 | exact=false | hasExact= | extract=
+IN=远挰位 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN= 远挰位  | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=（远挰位） | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=远程立 | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN= 远程立  | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN=（远程立） | norm=远程位 | plaus=远程位 | exact=false | hasExact= | extract=
+IN= 佗移  | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=（佗移） | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=位秽 | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN= 位秽  | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=（位秽） | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN= 位栘  | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN=（位栘） | norm=位移 | plaus=位移 | exact=false | hasExact= | extract=
+IN= 医疗干元  | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=（医疗干元） | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=医疔干员 | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN= 医疔干员  | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=（医疔干员） | norm=医疗干员 | plaus=医疗干员 | exact=false | hasExact= | extract=
+IN=术士干员 | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN= 术士干员  | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=（术士干员） | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN= 术师干元  | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN=（术师干元） | norm=术师干员 | plaus=术师干员 | exact=false | hasExact= | extract=
+IN= 重裝干员  | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=（重裝干员） | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN= 重装干元  | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN=（重装干元） | norm=重装干员 | plaus=重装干员 | exact=false | hasExact= | extract=
+IN= 狙击干元  | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=（狙击干元） | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN= 阻击干员  | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=（阻击干员） | norm=狙击干员 | plaus=狙击干员 | exact=false | hasExact= | extract=
+IN=辅功干员 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN= 辅功干员  | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=（辅功干员） | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN= 辅助干元  | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN=（辅助干元） | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN= 先鋒干员  | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=（先鋒干员） | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN= 先锋干元  | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN=（先锋干元） | norm=先锋干员 | plaus=先锋干员 | exact=false | hasExact= | extract=
+IN= 特种干元  | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN=（特种干元） | norm=特种干员 | plaus=特种干员 | exact=false | hasExact= | extract=
+IN= 近卫干元  | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=（近卫干元） | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN= 近衛干员  | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=（近衛干员） | norm=近卫干员 | plaus=近卫干员 | exact=false | hasExact= | extract=
+IN=支援机槭⏎费用回复 | norm=支援机械 | plaus= | exact=true | hasExact=费用回复 | extract=支援/费用回复
+IN=支揾机械⏎资深干员 | norm=支援机械 | plaus= | exact=true | hasExact=资深干员 | extract=资深干员
+IN=支援机棫⏎群攻 | norm=支援机械 | plaus= | exact=true | hasExact=群攻 | extract=支援/群攻
+IN=高级资深深干员⏎资深干员 | norm=高级资深干员 | plaus= | exact=true | hasExact=资深干员 | extract=资深干员
+IN=高级资深干员员⏎支援机械 | norm=高级资深干员 | plaus= | exact=true | hasExact=支援机械 | extract=高级资深干员/支援机械
+IN=高级姿深干员⏎费用回复 | norm=高级资深干员 | plaus= | exact=true | hasExact=费用回复 | extract=费用回复
+IN=姿深干员⏎费用回复 | norm=资深干员 | plaus= | exact=true | hasExact=费用回复 | extract=费用回复
+IN=资深干元⏎生存 | norm=资深干员 | plaus= | exact=true | hasExact=生存 | extract=生存
+IN=费用回夏⏎资深干员 | norm=费用回复 | plaus= | exact=true | hasExact=资深干员 | extract=资深干员
+IN=赞用回复⏎防护 | norm=费用回复 | plaus= | exact=true | hasExact=防护 | extract=防护
+IN=费用回覆⏎特种干员 | norm=费用回复 | plaus= | exact=true | hasExact=特种干员 | extract=特种干员
+IN=快速夏活⏎术师干员 | norm=快速复活 | plaus= | exact=true | hasExact=术师干员 | extract=术师干员
+IN=抉速复活⏎元素 | norm=快速复活 | plaus= | exact=true | hasExact=元素 | extract=元素
+IN=近战立⏎生存 | norm=近战位 | plaus= | exact=true | hasExact=生存 | extract=生存
+IN=近站位⏎输出 | norm=近战位 | plaus= | exact=true | hasExact=输出 | extract=输出
+IN=远挰位⏎削弱 | norm=远程位 | plaus= | exact=true | hasExact=削弱 | extract=削弱
+IN=远程立⏎减速 | norm=远程位 | plaus= | exact=true | hasExact=减速 | extract=减速
+IN=佗移⏎元素 | norm=位移 | plaus= | exact=true | hasExact=元素 | extract=元素
+IN=位秽⏎术师干员 | norm=位移 | plaus= | exact=true | hasExact=术师干员 | extract=术师干员
+IN=位栘⏎医疗干员 | norm=位移 | plaus= | exact=true | hasExact=医疗干员 | extract=医疗干员
+IN=医疗干元⏎费用回复 | norm=医疗干员 | plaus= | exact=true | hasExact=费用回复 | extract=费用回复
+IN=医疔干员⏎远程位 | norm=医疗干员 | plaus= | exact=true | hasExact=远程位 | extract=远程位
+IN=术士干员⏎辅助干员 | norm=术师干员 | plaus= | exact=true | hasExact=辅助干员 | extract=辅助干员
+IN=术师干元⏎重装干员 | norm=术师干员 | plaus= | exact=true | hasExact=重装干员 | extract=重装干员
+IN=重裝干员⏎群攻 | norm=重装干员 | plaus= | exact=true | hasExact=群攻 | extract=群攻
+IN=重装干元⏎元素 | norm=重装干员 | plaus= | exact=true | hasExact=元素 | extract=元素
+IN=狙击干元⏎高级资深干员 | norm=狙击干员 | plaus= | exact=true | hasExact=高级资深干员 | extract=高级资深干员
+IN=阻击干员⏎位移 | norm=狙击干员 | plaus= | exact=true | hasExact=位移 | extract=位移
+IN=辅功干员⏎削弱 | norm=辅助干员 | plaus= | exact=true | hasExact=削弱 | extract=削弱
+IN=辅助干元⏎狙击干员 | norm=辅助干员 | plaus= | exact=true | hasExact=狙击干员 | extract=狙击干员
+IN=先鋒干员⏎减速 | norm=先锋干员 | plaus= | exact=true | hasExact=减速 | extract=减速
+IN=先锋干元⏎治疗 | norm=先锋干员 | plaus= | exact=true | hasExact=治疗 | extract=治疗
+IN=特种干元⏎费用回复 | norm=特种干员 | plaus= | exact=true | hasExact=费用回复 | extract=费用回复
+IN=近卫干元⏎削弱 | norm=近卫干员 | plaus= | exact=true | hasExact=削弱 | extract=削弱
+IN=近衛干员⏎召唤 | norm=近卫干员 | plaus= | exact=true | hasExact=召唤 | extract=召唤
+IN= 位移  | norm=位移 | plaus=位移 | exact=true | hasExact=位移 | extract=位移
+IN= 近卫干员  | norm=近卫干员 | plaus=近卫干员 | exact=true | hasExact=近卫干员 | extract=近卫干员
+IN= 辅助干员  | norm=辅助干员 | plaus=辅助干员 | exact=true | hasExact=辅助干员 | extract=辅助干员
+IN= 支援机械  | norm=支援机械 | plaus=支援机械 | exact=true | hasExact=支援机械 | extract=支援机械
+IN=近卫 干员 | norm=近卫干员 | plaus=近卫干员 | exact=true | hasExact=近卫干员 | extract=
+IN=辅 助 | norm=辅助干员 | plaus=辅助干员 | exact=false | hasExact= | extract=
+IN= 支援机槭  | norm=支援机械 | plaus=支援机械 | exact=false | hasExact= | extract=支援
+IN=近卫　干员 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=
+IN=辅助　 | norm=null | plaus= | exact=false | hasExact= | extract=
+IN=近战⏎远程位 | norm=近战位 | plaus= | exact=true | hasExact=远程位 | extract=远程位
+IN=远程⏎近战位 | norm=远程位 | plaus= | exact=true | hasExact=近战位 | extract=近战位
+IN=近卫干员 远程位 | norm=近卫干员 | plaus= | exact=false | hasExact= | extract=近卫干员/远程位
+IN=输出输出 | norm=输出 | plaus= | exact=false | hasExact= | extract=输出
+IN=支援机械⏎支援 | norm=支援机械 | plaus= | exact=true | hasExact=支援,支援机械 | extract=支援机械/支援
+IN=高级资深干员⏎资深干员 | norm=高级资深干员 | plaus= | exact=true | hasExact=资深干员,高级资深干员 | extract=高级资深干员/资深干员

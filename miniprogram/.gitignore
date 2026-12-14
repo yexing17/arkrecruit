@@ -1,0 +1,5 @@
+node_modules/
+test/golden/build/
+test/golden/operators156.xml
+test/golden/validtags.txt
+test/golden/aliases.tsv

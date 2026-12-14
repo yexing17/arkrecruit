@@ -1,0 +1,13 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#0E1218",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "公招参考",
+    "backgroundColor": "#0E1218",
+    "backgroundTextStyle": "light"
+  },
+  "sitemapLocation": "sitemap.json"
+}
