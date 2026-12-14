@@ -1,5 +1,6 @@
 package com.arkrecruit.camera
 
+import androidx.activity.compose.BackHandler
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -17,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -118,6 +121,8 @@ fun CameraScreen(
     previewAspect: Float,
 ) {
     val expanded = state.panelExpanded.value
+    // 展开面板时返回键先收面板，而不是退出应用
+    BackHandler(enabled = expanded) { state.panelExpanded.value = false }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -136,41 +141,62 @@ fun CameraScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentAlignment = Alignment.Center,
             ) {
                 if (cameraGranted) {
-                    // 不强制满宽：竖屏 4:3 内容高是宽的 1.33 倍，满宽在多数手机上
-                    // 会超出可用高度被裁 —— 取景框所见即所得契约就破了。
-                    // aspectRatio 在约束内选满足比例的最大尺寸：宽够按宽、高不够按高，
-                    // 任何机型内容都完整可见，归一化映射始终精确。
-                    Box(
-                        modifier = Modifier.aspectRatio(previewAspect),
+                    val band = com.arkrecruit.vision.CameraBandPipeline.BandSpec.DEFAULT
+                    val bandW = band.right - band.left
+                    val bandH = band.bottom - band.top
+                    // 取景条：容器宽高比 = 内容宽高比 × 取景带占比。
+                    // BandCropPreviewView 把整幅预览等比放大并负偏移，只露出
+                    // 取景带内的区域 —— 屏幕上看到的就是快门将裁下的那条带子，
+                    // 所见即所得从「框」升级为「整屏即取景」，也不再出现框外
+                    // 的误检矩形（框外内容根本不可见）。
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        AndroidView(
-                            factory = { ctx ->
-                                PreviewView(ctx).apply {
-                                    scaleType = PreviewView.ScaleType.FIT_CENTER
-                                }.also { onPreviewView(it) }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        ViewfinderOverlay(Modifier.fillMaxSize())
-                        LiveDetectionOverlay(
-                            quads = state.liveQuads.value,
-                            locked = state.liveLocked.value,
-                            modifier = Modifier.fillMaxSize(),
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .aspectRatio(previewAspect * bandW / bandH),
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    BandCropPreviewView(ctx).apply {
+                                        setBand(band.left, band.top, band.right, band.bottom)
+                                    }.also { onPreviewView(it.previewView) }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            LiveDetectionOverlay(
+                                quads = state.liveQuads.value,
+                                locked = state.liveLocked.value,
+                                bandLeft = band.left,
+                                bandTop = band.top,
+                                bandRight = band.right,
+                                bandBottom = band.bottom,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            StripFrameOverlay(Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "把两行标签放进取景条 · 停稳自动识别",
+                            color = RecruitColors.TextDim,
+                            fontSize = 11.sp,
                         )
                     }
 
-                    // 浮动状态胶囊（替掉贴边的黑色状态条，不遮挡画面）
+                    // 状态胶囊 / 重新识别放在取景条之外的空白区，不遮画面
                     StatusPill(
                         state = state,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 8.dp),
                     )
-
-                    // 重新识别：右侧悬浮圆钮（原控制条里的第三行挪到画面上）
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -261,7 +287,7 @@ fun CameraScreen(
                 state = state,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(268.dp)
+                    .height(296.dp)
                     .background(RecruitColors.Panel),
                 onCorrect = onCorrect,
                 expanded = false,
@@ -291,15 +317,19 @@ fun CameraScreen(
 // ---------------------------------------------------------------------------
 
 /**
- * 实时检测框 overlay（M4）：归一化四边形直接画在预览容器上 ——
- * 与取景框同一坐标契约（容器==内容），无需额外映射。
- * 未锁定时琥珀呼吸色，锁定后亮绿实心。
+ * 实时检测框 overlay（M4）：四边形坐标是整幅预览的归一化坐标，
+ * 容器可能只显示取景带 —— 按 (q - band) / bandSize 映射到容器坐标，
+ * 带外部分由 Canvas 自然裁掉。未锁定时琥珀呼吸色，锁定后亮绿实心。
  */
 @Composable
 fun LiveDetectionOverlay(
     quads: List<FloatArray>,
     locked: Boolean,
     modifier: Modifier = Modifier,
+    bandLeft: Float = 0f,
+    bandTop: Float = 0f,
+    bandRight: Float = 1f,
+    bandBottom: Float = 1f,
 ) {
     if (quads.isEmpty()) return
     val transition = rememberInfiniteTransition(label = "detect")
@@ -313,15 +343,19 @@ fun LiveDetectionOverlay(
         label = "pulse",
     )
     val color = if (locked) Color(0xFF4CAF50) else Color(0xFFFFB020).copy(alpha = pulse)
+    val bw = (bandRight - bandLeft).coerceAtLeast(1e-4f)
+    val bh = (bandBottom - bandTop).coerceAtLeast(1e-4f)
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         for (q in quads) {
+            fun nx(v: Float) = (v - bandLeft) / bw * w
+            fun ny(v: Float) = (v - bandTop) / bh * h
             val path = Path().apply {
-                moveTo(q[0] * w, q[1] * h)
-                lineTo(q[2] * w, q[3] * h)
-                lineTo(q[4] * w, q[5] * h)
-                lineTo(q[6] * w, q[7] * h)
+                moveTo(nx(q[0]), ny(q[1]))
+                lineTo(nx(q[2]), ny(q[3]))
+                lineTo(nx(q[4]), ny(q[5]))
+                lineTo(nx(q[6]), ny(q[7]))
                 close()
             }
             drawPath(
@@ -334,65 +368,40 @@ fun LiveDetectionOverlay(
 }
 
 /**
- * 取景框（M3）：归一化位置与 CameraBandPipeline.BandSpec.DEFAULT 严格一致 ——
- * 这里是「所见」，拍照后按同一矩形裁切是「所得」，两者必须逐像素对应。
- * 虚线外框 + 四角实心角标 + 两行参考线，帮用户一次对齐。
+ * 取景条外框：容器边界就是取景边界（画面已被 BandCropPreviewView 裁到带内），
+ * 细实线边框 + 四角角标 + 一条极淡中线提示标签分两行。
+ * 位置契约不变：归一化带与 CameraBandPipeline.BandSpec.DEFAULT 一致，
+ * 拍照后按同一矩形裁切 —— 所见即所得。
  */
 @Composable
-fun ViewfinderOverlay(modifier: Modifier = Modifier) {
-    val band = com.arkrecruit.vision.CameraBandPipeline.BandSpec.DEFAULT
-    BoxWithConstraints(modifier = modifier) {
-        val W = maxWidth
-        val H = maxHeight
-        val bandW = W * (band.right - band.left)
-        val bandH = H * (band.bottom - band.top)
-        val offX = W * band.left
-        val offY = H * band.top
-        Box(
-            modifier = Modifier
-                .offset(x = offX, y = offY)
-                .size(bandW, bandH),
-        ) {
-            Canvas(Modifier.fillMaxSize()) {
-                val accent = Color(0xFFFFB020)
-                val radius = 8.dp.toPx()
-                // 虚线外框
-                drawRoundRect(
-                    color = accent.copy(alpha = 0.35f),
-                    size = size,
-                    cornerRadius = CornerRadius(radius),
-                    style = Stroke(
-                        width = 1.2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 7f)),
-                    ),
-                )
-                // 两行参考线（把带子按标签两行布局三分）
-                val lineColor = accent.copy(alpha = 0.16f)
-                val lw = 1.dp.toPx()
-                drawLine(lineColor, Offset(0f, size.height / 3f), Offset(size.width, size.height / 3f), lw)
-                drawLine(lineColor, Offset(0f, size.height * 2f / 3f), Offset(size.width, size.height * 2f / 3f), lw)
-                // 四角实心角标
-                val len = 16.dp.toPx()
-                val sw = 2.5.dp.toPx()
-                val corner = Color(0xCCFFB020)
-                fun bracket(x: Float, y: Float, dx: Float, dy: Float) {
-                    drawLine(corner, Offset(x, y + dy * len), Offset(x, y), sw, cap = StrokeCap.Round)
-                    drawLine(corner, Offset(x, y), Offset(x + dx * len, y), sw, cap = StrokeCap.Round)
-                }
-                bracket(0f, 0f, 1f, 1f)
-                bracket(size.width, 0f, -1f, 1f)
-                bracket(0f, size.height, 1f, -1f)
-                bracket(size.width, size.height, -1f, -1f)
-            }
-            Text(
-                "两行标签对齐进框",
-                color = Color(0xCCFFB020),
-                fontSize = 11.sp,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 4.dp),
-            )
+private fun StripFrameOverlay(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val accent = Color(0xFFFFB020)
+        val inset = 2.dp.toPx()
+        drawRect(
+            color = accent.copy(alpha = 0.5f),
+            topLeft = Offset(inset, inset),
+            size = Size(size.width - inset * 2f, size.height - inset * 2f),
+            style = Stroke(1.2.dp.toPx()),
+        )
+        drawLine(
+            color = accent.copy(alpha = 0.15f),
+            start = Offset(inset, size.height / 2f),
+            end = Offset(size.width - inset, size.height / 2f),
+            strokeWidth = 1.dp.toPx(),
+        )
+        // 四角实心角标
+        val len = 16.dp.toPx()
+        val cornerW = 3.dp.toPx()
+        val corner = Color(0xCCFFB020)
+        fun bracket(x: Float, y: Float, dx: Float, dy: Float) {
+            drawLine(corner, Offset(x, y + dy * len), Offset(x, y), cornerW, cap = StrokeCap.Round)
+            drawLine(corner, Offset(x, y), Offset(x + dx * len, y), cornerW, cap = StrokeCap.Round)
         }
+        bracket(inset, inset, 1f, 1f)
+        bracket(size.width - inset, inset, -1f, 1f)
+        bracket(inset, size.height - inset, 1f, -1f)
+        bracket(size.width - inset, size.height - inset, -1f, -1f)
     }
 }
 
@@ -450,7 +459,7 @@ private fun StatusPill(state: RecruitState, modifier: Modifier = Modifier) {
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 230.dp),
+                modifier = Modifier.widthIn(max = 250.dp),
             )
         }
         if (!analyzing && done in 1 until total) {
@@ -699,7 +708,11 @@ private fun ResultList(
     }
 }
 
-/** 结果区头部：识别标签 chips + 展开入口 + 修正入口 + 不确定性提示 */
+/**
+ * 结果区头部：识别标签 chips + 修正入口 + 不确定性提示。
+ * chips 行可横向滚动（宽度不够时滚动查看，绝不压缩换行 —— 旧版把
+ * 第 5 个标签挤成竖排）；「展开」放在修正行右端，不跟 chips 抢宽度。
+ */
 @Composable
 private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Boolean) {
     Column {
@@ -708,28 +721,22 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 state.recognizedTags.value.take(5).forEach { tag ->
-                    TagChip(tag)
+                    TagChip(tag, compact = !expanded)
                 }
             }
             if (state.analyzing.value) {
+                Spacer(Modifier.width(6.dp))
                 CircularProgressIndicator(
                     modifier = Modifier.size(16.dp),
                     color = RecruitColors.Amber,
                     strokeWidth = 2.dp,
                 )
-                Spacer(Modifier.width(6.dp))
-            }
-            if (!expanded) {
-                TextButton(
-                    onClick = { state.panelExpanded.value = true },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Text("展开 ▴", color = RecruitColors.Amber, fontSize = 12.sp)
-                }
             }
         }
         if (state.uncertain.value) {
@@ -752,6 +759,15 @@ private fun PanelHeader(state: RecruitState, onCorrect: () -> Unit, expanded: Bo
                     color = RecruitColors.TextDim,
                     fontSize = 10.sp,
                 )
+            }
+            Spacer(Modifier.weight(1f))
+            if (!expanded) {
+                TextButton(
+                    onClick = { state.panelExpanded.value = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text("展开 ▴", color = RecruitColors.Amber, fontSize = 12.sp)
+                }
             }
         }
     }
@@ -994,13 +1010,21 @@ private fun EmptyState(state: RecruitState) {
 }
 
 @Composable
-fun TagChip(tag: String) {
+fun TagChip(tag: String, compact: Boolean = false) {
     Box(
         modifier = Modifier
             .background(RecruitColors.PanelRaised, RoundedCornerShape(4.dp))
             .border(1.dp, RecruitColors.Border, RoundedCornerShape(4.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(
+                horizontal = if (compact) 6.dp else 8.dp,
+                vertical = if (compact) 3.dp else 4.dp,
+            ),
     ) {
-        Text(tag, color = RecruitColors.TextMain, fontSize = 13.sp)
+        Text(
+            tag,
+            color = RecruitColors.TextMain,
+            fontSize = if (compact) 11.sp else 13.sp,
+            maxLines = 1,
+        )
     }
 }

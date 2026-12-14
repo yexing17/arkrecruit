@@ -123,9 +123,9 @@ class RecruitState {
             return
         }
         statusLine.value = if (uncertain) {
-            "识别到 ${tags.size}/5 个标签，请核对（识别可能不完整）"
+            "识别到 ${tags.size}/5 个标签，请核对"
         } else {
-            "识别到 5 个标签"
+            "识别到 5/5 个标签"
         }
         analyze(tags)
     }

@@ -361,7 +361,7 @@ class MainActivity : ComponentActivity() {
                             state.liveProgressDone.value = done
                             state.liveProgressTotal.value = total
                             if (!state.analyzing.value && done in 1 until total) {
-                                state.statusLine.value = "实时识别中：已确认 $done/$total 个标签"
+                                state.statusLine.value = "已确认 $done/$total 个标签"
                             }
                         }
                     },

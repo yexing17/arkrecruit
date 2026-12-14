@@ -34,8 +34,8 @@ android {
         applicationId = "com.arkrecruit.camera"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.5.1"
+        versionCode = 13
+        versionName = "0.5.2"
 
         // 只打 arm64：ML Kit 模型 + CameraX 已占大头，控制体积
         ndk {
