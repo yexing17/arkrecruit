@@ -104,6 +104,27 @@ class LiveRecruitAnalyzer(
         return true
     }
 
+    /**
+     * 取景带的 display 像素矩形（参照系 cropRect，与 quads 归一化基准一致）。
+     *
+     * 全幅带（0..1）也不能返回 null：ViewPort 生效时「全幅」指的是整个
+     * 预览内容 cropD，而不是未裁切的 sensor/display buffer。groupInBand 按
+     * cropD 归一化，带外（cropD 之外）的组本来就会被拒绝；过滤器必须用
+     * 同一个 cropD 区域，否则全幅模式下带外大组仍能抢占 pickTagGroup 胜者。
+     * 带 2% 容差，与 [groupInBand] 保持同一口径。
+     */
+    private fun bandRectInDisplay(cropD: android.graphics.Rect): DeskewedDetection.BandRect {
+        val fw = cropD.width().toFloat()
+        val fh = cropD.height().toFloat()
+        val m = 0.02f
+        return DeskewedDetection.BandRect(
+            left = cropD.left + (bandLeft - m) * fw,
+            top = cropD.top + (bandTop - m) * fh,
+            right = cropD.left + (bandRight + m) * fw,
+            bottom = cropD.top + (bandBottom + m) * fh,
+        )
+    }
+
     /** 重置回扫描状态（用户手动「重新识别」或场景变化后调用） */
     fun reset() {
         synchronized(stateLock) {
@@ -168,17 +189,32 @@ class LiveRecruitAnalyzer(
         }
         val display = DisplayPlane.from(image)
 
+        // 归一化参照系是 cropRect 而不是全帧（验证 workflow 确认项）：
+        // ViewPort 生效后 PreviewView 只显示 cropRect 区域，而 ImageAnalysis
+        // 交付未裁切全 buffer —— 按全帧归一化会让框偏移回修复前的量级。
+        // 取景带的像素坐标也以它为基准，检测阶段就要用它剔除带外候选。
+        val cropD = cropInDisplay(image.cropRect, image.width, image.height, image.imageInfo.rotationDegrees)
+        val bandPx = bandRectInDisplay(cropD)
+
         // ① 几何检测：未锁定时全角度扫描，锁定后只跟踪胜出角度
         val thr = ChipDetector.adaptiveLuminanceThreshold(display)
         val det = if (phase == Phase.SCANNING) {
-            DeskewedDetection.detect(display, thr, refine = false)
+            // band 必须传进检测内部：pickTagGroup 是全局单胜者，事后过滤
+            // 胜者会让带外更大的组永久挡住带内标签（验证确认项）
+            DeskewedDetection.detect(display, thr, refine = false, band = bandPx)
         } else {
             val view = if (lockedAngle == 0.0) display else
                 FrameGeometry.RotatedRowSource(display, lockedAngle, display.width / 2.0, display.height / 2.0)
             val boxes = ChipDetector.findDarkBars(view, thr)
-            val medH = boxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+            // 跟踪路径同样先按带过滤再分组 —— 锁定后带外出现更大的组时
+            // 不能把 det.group 换成它，否则 stableFrames 清零、OCR 停摆
+            val candidates = DeskewedDetection.filterBoxesInBand(
+                boxes, lockedAngle, display.width / 2.0, display.height / 2.0, bandPx,
+            )
+            val medH = candidates.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
             DeskewedDetection.Deskewed(
-                group = ChipDetector.pickTagGroup(boxes, maxOf(8, (medH * 0.4).toInt())),
+                group = ChipDetector.pickTagGroup(candidates, maxOf(8, (medH * 0.4).toInt())),
+                // allBoxes 保留全幅：safeCropRect 的邻居计算需要知道所有矩形
                 allBoxes = boxes,
                 angleDeg = lockedAngle,
                 centerX = display.width / 2.0,
@@ -188,11 +224,6 @@ class LiveRecruitAnalyzer(
         }
 
         // ② overlay 反馈（检测坐标 → 归一化四边形，UI 层绘制）。
-        // 归一化参照系是 cropRect 而不是全帧（验证 workflow 确认项）：
-        // ViewPort 生效后 PreviewView 只显示 cropRect 区域，而 ImageAnalysis
-        // 交付未裁切全 buffer —— 按全帧归一化会让框偏移回修复前的量级。
-        // cropRect 为全帧时（无 ViewPort 的 fallback 绑定）退化为原行为。
-        val cropD = cropInDisplay(image.cropRect, image.width, image.height, image.imageInfo.rotationDegrees)
         val fw = cropD.width().toFloat()
         val fh = cropD.height().toFloat()
         val ox = cropD.left.toFloat()

@@ -23,6 +23,24 @@ object DeskewedDetection {
     /** 扫描的候选角度（度）。验收口径「倾斜 15° 内可用」决定边界 */
     val SCAN_ANGLES = doubleArrayOf(0.0, 5.0, -5.0, 10.0, -10.0, 15.0, -15.0)
 
+    /**
+     * 取景带（源图/display 像素坐标，轴对齐矩形）。
+     *
+     * 必须在**分组之前**剔除带外候选：pickTagGroup 只在全幅候选里选一个
+     * 全局胜者，若带外存在更大的对齐组（另一块屏幕、界面残留的 chip 行），
+     * 事后只对胜者做带内判断会让带内正确的标签永远轮不到锁定/OCR
+     * （v0.5.3 验证确认项）。带外组不参与分组，胜者自然来自带内。
+     */
+    data class BandRect(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+    ) {
+        fun contains(x: Float, y: Float): Boolean =
+            x >= left && x <= right && y >= top && y <= bottom
+    }
+
     /** 最佳角度附近是否再做 ±2.5° 精修（多出 2 次检测，锁定后通常值得） */
     const val REFINE_STEP = 2.5
 
@@ -72,11 +90,14 @@ object DeskewedDetection {
      * 选 chip 组最大的角度；并列时偏好小角度（0° 优先），无检出时角度为 0。
      *
      * @param refine 是否在最佳角度 ±2.5° 再做精修（多两次检测）
+     * @param band 取景带（源图像素坐标）。非空时每个角度先剔除中心在带外的
+     *   候选矩形再分组 —— 带外大组不能抢占全局胜者（见 [BandRect] 注释）。
      */
     fun detect(
         src: ChipDetector.RowSource,
         luminanceThreshold: Int,
         refine: Boolean = true,
+        band: BandRect? = null,
     ): Deskewed {
         val cx = src.width / 2.0
         val cy = src.height / 2.0
@@ -84,10 +105,13 @@ object DeskewedDetection {
         fun scanWith(thr: Int, angle: Double): Pair<List<ChipDetector.IntRect>, List<ChipDetector.IntRect>> {
             val view = if (angle == 0.0) src else FrameGeometry.RotatedRowSource(src, angle, cx, cy)
             val boxes = ChipDetector.findDarkBars(view, thr)
+            // 带外候选在分组前剔除：pickTagGroup 的胜者必须来自带内，
+            // 否则带外更大的对齐组会一直挡住带内的正确标签
+            val candidates = filterBoxesInBand(boxes, angle, cx, cy, band)
             // 相机帧路径：列对齐容差随 chip 高度缩放（绝对 8px 在倾斜+高分辨率下丢第二行）
-            val medH = boxes.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
+            val medH = candidates.map { it.height }.sorted().let { if (it.isEmpty()) 20 else it[it.size / 2] }
             val colTol = maxOf(8, (medH * 0.4).toInt())
-            return ChipDetector.pickTagGroup(boxes, colTol) to boxes
+            return ChipDetector.pickTagGroup(candidates, colTol) to boxes
         }
 
         var bestAngle = 0.0
@@ -138,5 +162,44 @@ object DeskewedDetection {
             centerY = cy,
             threshold = bestThr,
         )
+    }
+
+    /**
+     * 剔除中心在取景带外的候选矩形。
+     *
+     * boxes 是**旋转视图**坐标系（采样角 angleDeg 的 RotatedRowSource），
+     * band 是源图/display 坐标系；逐框中心做 view→source 反变换后再判断。
+     * band 为 null 时原样返回（截图路径与非实时场景的旧行为）。
+     */
+    fun filterBoxesInBand(
+        boxes: List<ChipDetector.IntRect>,
+        angleDeg: Double,
+        centerX: Double,
+        centerY: Double,
+        band: BandRect?,
+    ): List<ChipDetector.IntRect> {
+        if (band == null) return boxes
+        return boxes.filter { boxCenterInBand(it, angleDeg, centerX, centerY, band) }
+    }
+
+    private fun boxCenterInBand(
+        box: ChipDetector.IntRect,
+        angleDeg: Double,
+        centerX: Double,
+        centerY: Double,
+        band: BandRect,
+    ): Boolean {
+        val vx = (box.left + box.right) / 2.0
+        val vy = (box.top + box.bottom) / 2.0
+        if (angleDeg == 0.0) return band.contains(vx.toFloat(), vy.toFloat())
+        val rad = Math.toRadians(angleDeg)
+        val cosA = kotlin.math.cos(rad)
+        val sinA = kotlin.math.sin(rad)
+        val dx = vx - centerX
+        val dy = vy - centerY
+        // 与 Deskewed.viewToSourceX/Y 同一映射：视图是源图内容顺时针转 angleDeg
+        val sx = centerX + dx * cosA + dy * sinA
+        val sy = centerY - dx * sinA + dy * cosA
+        return band.contains(sx.toFloat(), sy.toFloat())
     }
 }

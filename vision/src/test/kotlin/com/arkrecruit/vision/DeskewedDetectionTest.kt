@@ -129,4 +129,63 @@ class DeskewedDetectionTest {
         val r = scan(c)
         assertTrue(r.group.size <= 1)
     }
+
+    @Test
+    fun `带外更大组不抢占带内标签：band 过滤后返回带内 5 chip`() {
+        val c = Canvas(1500, 940)
+        // 带内 3+2（标签所在条带）
+        for ((xs, y) in listOf(
+            listOf(318.0, 420.0, 523.0) to 221.0,
+            listOf(318.0, 420.0) to 265.0,
+        )) {
+            for (x in xs) c.rotatedRect(x, y, 95.0, 28.0, 0.0)
+        }
+        // 带外 3+3：组更大，旧实现会让它成为全局胜者
+        for ((xs, y) in listOf(
+            listOf(300.0, 403.0, 506.0) to 800.0,
+            listOf(300.0, 403.0, 506.0) to 844.0,
+        )) {
+            for (x in xs) c.rotatedRect(x, y, 95.0, 28.0, 0.0)
+        }
+        val src = c.toSource()
+        val thr = ChipDetector.adaptiveLuminanceThreshold(src)
+
+        val noBand = DeskewedDetection.detect(src, thr, refine = false)
+        assertEquals("无 band 时全幅最大组应是带外 6 chip", 6, noBand.group.size)
+
+        val band = DeskewedDetection.BandRect(250f, 180f, 620f, 320f)
+        val withBand = DeskewedDetection.detect(src, thr, refine = false, band = band)
+        assertEquals("band 内应检出 5 chip", 5, withBand.group.size)
+        for (chip in withBand.group) {
+            val cx = (chip.left + chip.right) / 2f
+            val cy = (chip.top + chip.bottom) / 2f
+            assertTrue("胜出组必须全部在带内", band.contains(cx, cy))
+        }
+    }
+
+    @Test
+    fun `带过滤在倾斜角度下按源坐标判断`() {
+        val c = tiltedRecruit(5.0)
+        val src = c.toSource()
+        val thr = ChipDetector.adaptiveLuminanceThreshold(src)
+        val all = DeskewedDetection.detect(src, thr, refine = false)
+        assertEquals(5, all.group.size)
+        // 用检出组的源坐标外接框做带，反向验证 view→source 映射
+        var l = Float.MAX_VALUE
+        var t = Float.MAX_VALUE
+        var r = Float.MIN_VALUE
+        var b = Float.MIN_VALUE
+        for (chip in all.group) {
+            val q = all.quadInSource(chip)
+            for (i in 0 until 4) {
+                l = minOf(l, q[i * 2])
+                r = maxOf(r, q[i * 2])
+                t = minOf(t, q[i * 2 + 1])
+                b = maxOf(b, q[i * 2 + 1])
+            }
+        }
+        val band = DeskewedDetection.BandRect(l - 10f, t - 10f, r + 10f, b + 10f)
+        val filtered = DeskewedDetection.detect(src, thr, refine = false, band = band)
+        assertEquals(5, filtered.group.size)
+    }
 }

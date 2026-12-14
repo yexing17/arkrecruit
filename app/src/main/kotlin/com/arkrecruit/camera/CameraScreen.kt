@@ -76,11 +76,16 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -290,10 +295,32 @@ fun CameraScreen(
                                 .fillMaxWidth()
                                 .weight(1f),
                         ) {
+                            // 提示文字的高度随 fontScale 与换行变化，固定 dp 预留
+                            // 在 200% 字号 + 矮屏下会把第二行裁掉（验证确认项）。
+                            // 先用同一 style/宽度实测提示高度，再从可用高度里扣除。
+                            val density = LocalDensity.current
+                            val textMeasurer = rememberTextMeasurer()
+                            val hintText = "把两行标签放进取景条 · 停稳自动识别"
+                            val hintStyle = remember {
+                                TextStyle(
+                                    color = RecruitColors.TextDim,
+                                    fontSize = 11.sp,
+                                    lineHeight = 16.sp,
+                                )
+                            }
+                            val hintMaxWidth = (maxWidth - 10.dp).coerceAtLeast(1.dp)
+                            val hintLayout = textMeasurer.measure(
+                                text = AnnotatedString(hintText),
+                                style = hintStyle,
+                                constraints = Constraints(
+                                    maxWidth = with(density) { hintMaxWidth.roundToPx() },
+                                ),
+                            )
+                            val hintHeight = with(density) { hintLayout.size.height.toDp() }
                             // 高度也参与约束：矮屏按可用高度缩小取景条，
                             // 保证条与提示文字完整可见
                             val maxStripW = (maxWidth - 24.dp).coerceAtLeast(1.dp)
-                            val maxStripH = (maxHeight - 40.dp).coerceAtLeast(1.dp)
+                            val maxStripH = (maxHeight - hintHeight - 8.dp).coerceAtLeast(1.dp)
                             var stripW = maxStripW
                             if (stripW / stripAspect > maxStripH) {
                                 stripW = maxStripH * stripAspect
@@ -331,9 +358,8 @@ fun CameraScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        "把两行标签放进取景条 · 停稳自动识别",
-                                        color = RecruitColors.TextDim,
-                                        fontSize = 11.sp,
+                                        text = hintText,
+                                        style = hintStyle,
                                     )
                                 }
                             }
