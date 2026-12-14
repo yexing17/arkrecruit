@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -89,7 +90,12 @@ fun ManualInputScreen(
                 modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
             )
             // 简单流式布局：按行排列，超出自动换行用 FlowRow 之前先手写分行
-            TagFlowRows(tags = tags, selected = state.manualSelected, onToggle = state::onManualToggle)
+            TagFlowRows(
+                tags = tags,
+                selected = state.manualSelected,
+                onToggle = state::onManualToggle,
+                floorOf = state.singleTagFloor,
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -118,6 +124,7 @@ private fun TagFlowRows(
     tags: List<String>,
     selected: List<String>,
     onToggle: (String) -> Unit,
+    floorOf: Map<String, Int>,
 ) {
     // 每个 chip 宽度估算：字符数 * 15sp + padding，一行按 5 个 2~4 字标签粗排。
     // 用 chunked 分行在视觉上足够整齐，M4 再换 FlowLayout。
@@ -130,6 +137,8 @@ private fun TagFlowRows(
             row.forEach { tag ->
                 val isSel = selected.contains(tag)
                 val enabled = isSel || selected.size < 5
+                // PRTS 式角标：单选即可保底 4★+ 的标签右上角稀有度色块
+                val floor = floorOf[tag] ?: 0
                 Box(
                     modifier = Modifier
                         .background(
@@ -152,7 +161,19 @@ private fun TagFlowRows(
                             else -> RecruitColors.TextDim.copy(alpha = 0.4f)
                         },
                         fontSize = 13.sp,
+                        modifier = Modifier.padding(end = if (floor >= 4) 4.dp else 0.dp),
                     )
+                    if (floor >= 4) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(5.dp)
+                                .background(
+                                    RecruitColors.starColor(floor),
+                                    RoundedCornerShape(topEnd = 4.dp),
+                                ),
+                        )
+                    }
                 }
             }
         }

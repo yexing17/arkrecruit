@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LogExporter.init(applicationContext)
         state.loadData(applicationContext)
+                com.arkrecruit.camera.Avatars.load(applicationContext)
         cameraPipeline = CameraBandPipeline(state.corrector, engine())
         screenshotPipeline = ScreenshotPipeline(state.corrector, engine())
         com.arkrecruit.vision.DebugLog.log("boot", "data=${state.dataInfo.value.ifEmpty { state.dataError.value ?: "?" }}")

@@ -21,6 +21,8 @@ class RecruitState {
         val time: String,
         val guaranteed: Int,
         val ceiling: Int,
+        /** 组合的标签（PRTS 式卡片展示用） */
+        val tags: List<String>,
         /** 星级（降序）→ 干员名列表 */
         val members: List<Pair<Int, List<String>>>,
         val isSeniorLock: Boolean,
@@ -59,6 +61,9 @@ class RecruitState {
     val manualSelected = mutableStateListOf<String>()
     val manualOpen = mutableStateOf(false)
 
+    /** 结果面板展开态（PRTS 式大面板）：true 时占满全屏隐藏预览 */
+    val panelExpanded = mutableStateOf(false)
+
     fun loadData(context: Context) {
         try {
             val opsText = context.assets.open("operators.json").bufferedReader().use { it.readText() }
@@ -83,14 +88,17 @@ class RecruitState {
             noComboMessage.value = "这组标签没有可用组合"
             return
         }
-        // 排序参考口径：6★>5★>4★>支援机械>3★，取前 3 展示
-        for (c in combos.take(3)) {
+        // 排序参考口径：6★>5★>4★>支援机械>3★。
+        // PRTS 式分组展示需要全量组合（按保底星级分组色条），不再截前 3；
+        // 量级可控：5 标签全组合 ≤ 31 个，去空后通常十几个
+        for (c in combos) {
             topCombos.add(
                 ComboView(
                     summary = s.summaryLine(c),
                     time = c.minTime,
                     guaranteed = c.guaranteed,
                     ceiling = c.ceiling,
+                    tags = c.tags,
                     members = c.byRarity.entries
                         .sortedByDescending { it.key }
                         .map { it.key to it.value },
@@ -139,6 +147,34 @@ class RecruitState {
         passPath.value = "manual"
         statusLine.value = "手动输入 ${tags.size} 个标签"
         analyze(tags)
+    }
+
+    /**
+     * 单标签保底表（PRTS 式角标的数据源）：标签 → 9:00 单选它的最低必出星级。
+     * 只收 ≥4★ 的（4★紫/5★黄角标），其余不出现在表里。
+     * 资深系锁星不走时长过滤：资深=5★、高级资深=6★ 直接标定。
+     */
+    val singleTagFloor: Map<String, Int> by lazy {
+        val s = solver
+        if (s == null) {
+            emptyMap()
+        } else {
+            val out = HashMap<String, Int>()
+            for (tag in corrector.validTags) {
+                when {
+                    tag == "高级资深干员" -> out[tag] = 6
+                    tag == "资深干员" -> out[tag] = 5
+                    else -> {
+                        val band = s.match(listOf(tag)).filter { it.rarity in 3..5 }
+                        if (band.isNotEmpty()) {
+                            val lo = band.minOf { it.rarity }
+                            if (lo >= 4) out[tag] = lo
+                        }
+                    }
+                }
+            }
+            out
+        }
     }
 
     fun starOf(rarity: Int): String =

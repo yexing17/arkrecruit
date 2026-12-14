@@ -81,6 +81,15 @@ fun CameraScreen(
     /** 预览内容的宽高比（宽/高，竖屏下 <1）；null 时用 3:4 默认 */
     previewAspect: Float,
 ) {
+    val expanded = state.panelExpanded.value
+    // 根节点用 Box：展开面板作为覆盖层浮在正常布局之上 ——
+    // 预览保持组合（PreviewView 不销毁重建，相机不重绑、实时投票状态不丢），
+    // 面板只是盖住它。隐藏式（if 掉预览）会触发整条相机管线重初始化。
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RecruitColors.Bg),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -223,6 +232,18 @@ fun CameraScreen(
             onCorrect = onCorrect,
         )
     }
+
+    // PRTS 式展开面板覆盖层（收起入口在面板头部）
+    if (expanded) {
+        ResultPanel(
+            state = state,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(RecruitColors.Panel),
+            onCorrect = onCorrect,
+        )
+    }
+    }
 }
 
 /**
@@ -304,22 +325,34 @@ fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier, onCorrect: (
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
     ) {
-        // 识别出的标签
+        // ---- 头部：识别标签 + 展开/收起 + 修正 ----
         if (state.recognizedTags.value.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                state.recognizedTags.value.forEach { tag ->
-                    TagChip(tag)
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    state.recognizedTags.value.take(5).forEach { tag ->
+                        TagChip(tag)
+                    }
                 }
                 if (state.analyzing.value) {
                     CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                         color = RecruitColors.Amber,
                         strokeWidth = 2.dp,
+                    )
+                }
+                TextButton(onClick = { state.panelExpanded.value = !state.panelExpanded.value }) {
+                    Text(
+                        if (state.panelExpanded.value) "收起 ▾" else "展开 ▴",
+                        color = RecruitColors.Amber,
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -328,24 +361,30 @@ fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier, onCorrect: (
                     "⚠ 识别不完整或含纠错猜测，请对照游戏画面核对",
                     color = RecruitColors.Warn,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            TextButton(onClick = onCorrect) {
-                Text(
-                    "修正标签",
-                    color = RecruitColors.Amber,
-                    fontSize = 12.sp,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCorrect) {
+                    Text("修正标签", color = RecruitColors.Amber, fontSize = 12.sp)
+                }
+                if (state.passPath.value.isNotEmpty() && state.passPath.value != "manual") {
+                    Text(
+                        "${state.passPath.value} · ${state.formatElapsed()}",
+                        color = RecruitColors.TextDim,
+                        fontSize = 10.sp,
+                    )
+                }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
         }
 
-        // 推荐组合
+        // ---- PRTS 式分组结果：按保底星级色条分节，组合内干员卡片网格 ----
         if (state.topCombos.isNotEmpty()) {
-            state.topCombos.forEachIndexed { i, combo ->
-                ComboCard(rank = i + 1, combo = combo, starOf = state::starOf)
-                Spacer(Modifier.height(8.dp))
+            val groups = state.topCombos.groupBy { it.guaranteed }
+                .toSortedMap(compareByDescending { it })
+            groups.forEach { (rarity, combos) ->
+                RaritySection(rarity = rarity, combos = combos, starOf = state::starOf)
+                Spacer(Modifier.height(10.dp))
             }
             Text(
                 "时长保底才是真的保底：标签可能被划掉",
@@ -365,15 +404,189 @@ fun ResultPanel(state: RecruitState, modifier: Modifier = Modifier, onCorrect: (
                 fontSize = 12.sp,
             )
         }
+    }
+}
 
-        if (state.passPath.value.isNotEmpty() && state.passPath.value != "manual") {
+/**
+ * PRTS 式星级分节：左侧星级色条 + 「保底 N★ · M 组」标题，
+ * 每个组合一行标签 chip + 干员卡片横排（高星在前、着色按自身星级）。
+ */
+@Composable
+private fun RaritySection(
+    rarity: Int,
+    combos: List<RecruitState.ComboView>,
+    starOf: (Int) -> String,
+) {
+    val color = RecruitColors.starColor(rarity)
+    Row(modifier = Modifier.fillMaxWidth()) {
+        // 左侧色条（PRTS 的 5★黄/4★紫分节标识）
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(22.dp)
+                .background(color, RoundedCornerShape(2.dp))
+                .align(Alignment.Top),
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${starOf(rarity)}  保底${starOf(rarity)}",
+                    color = color,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${combos.size} 组",
+                    color = RecruitColors.TextDim,
+                    fontSize = 12.sp,
+                )
+            }
+            combos.forEach { combo ->
+                PrtsComboBlock(combo = combo, starOf = starOf)
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
+
+/** 单个组合：标签 chip 行 + 推荐时长 + 干员卡片流式网格 */
+@Composable
+private fun PrtsComboBlock(combo: RecruitState.ComboView, starOf: (Int) -> String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(RecruitColors.PanelRaised, RoundedCornerShape(8.dp))
+            .border(1.dp, RecruitColors.Border, RoundedCornerShape(8.dp))
+            .padding(8.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            combo.tags.forEach { tag ->
+                Box(
+                    modifier = Modifier
+                        .background(RecruitColors.Bg, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(tag, color = RecruitColors.TextMain, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.weight(1f))
             Text(
-                "识别路径 ${state.passPath.value} · 耗时 ${state.formatElapsed()}",
-                color = RecruitColors.TextDim,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(top = 6.dp),
+                "${starOf(combo.guaranteed)}起 ${combo.time}",
+                color = RecruitColors.starColor(combo.guaranteed),
+                fontSize = 11.sp,
             )
         }
+        Text(
+            combo.summary,
+            color = RecruitColors.TextDim,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        // 干员卡片：横排流式，高星在前（members 已按星级降序分组）
+        OperatorCardFlow(combo = combo)
+        if (combo.supportMech) {
+            Text(
+                "支援机械只有 1:00~3:50 能出，拉长时长必被划",
+                color = RecruitColors.TextDim,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** 干员卡片流式布局：按行宽估算换行（FlowRow 稳定前手工分行） */
+@Composable
+private fun OperatorCardFlow(combo: RecruitState.ComboView) {
+    // 扁平化：(rarity, name) 序列，保持星级降序
+    val ops = combo.members.flatMap { (r, names) -> names.map { r to it } }
+    // 卡片宽 52dp + 间距 6dp ≈ 58dp，一行按屏幕宽度估 ——
+    // 面板宽约 360-28=332dp → 5 张/行；窄屏 4 张。用 BoxWithConstraints 精确分行
+    androidx.compose.foundation.layout.BoxWithConstraints {
+        val perRow = maxOf(3, ((maxWidth.value + 6) / 58).toInt())
+        val rows = ops.chunked(perRow)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { (rarity, name) ->
+                        OperatorCard(rarity = rarity, name = name)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * PRTS 式干员卡：头像（或色块回退）+ 顶部星级 + 底部名字。
+ * 高星着色边框（6★橙 5★黄 4★紫），低星灰蓝 —— 高星干员视觉上一眼跳出。
+ */
+@Composable
+private fun OperatorCard(rarity: Int, name: String) {
+    val color = RecruitColors.starColor(rarity)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val avatar = androidx.compose.runtime.remember(name) {
+        Avatars.bitmap(context, name)
+    }
+    Column(
+        modifier = Modifier
+            .width(52.dp)
+            .border(1.5.dp, color.copy(alpha = if (rarity >= 4) 1f else 0.4f), RoundedCornerShape(5.dp))
+            .background(RecruitColors.Bg, RoundedCornerShape(5.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            if (avatar != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = avatar,
+                    contentDescription = name,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            } else {
+                // 色块回退：星级色底 + 名字首字
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(color.copy(alpha = 0.25f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        name.take(1),
+                        color = color,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            // 星级条（顶部，PRTS 风格）
+            Text(
+                "★".repeat(rarity.coerceIn(1, 6)),
+                color = color,
+                fontSize = 7.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 2.dp),
+            )
+        }
+        Text(
+            name,
+            color = RecruitColors.TextMain,
+            fontSize = 9.sp,
+            maxLines = 1,
+            modifier = Modifier.padding(vertical = 2.dp),
+        )
     }
 }
 
@@ -386,57 +599,5 @@ fun TagChip(tag: String) {
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(tag, color = RecruitColors.TextMain, fontSize = 13.sp)
-    }
-}
-
-@Composable
-fun ComboCard(rank: Int, combo: RecruitState.ComboView, starOf: (Int) -> String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(RecruitColors.PanelRaised, RoundedCornerShape(8.dp))
-            .border(
-                1.dp,
-                if (rank == 1) RecruitColors.Amber else RecruitColors.Border,
-                RoundedCornerShape(8.dp),
-            )
-            .padding(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "第${rank}选",
-                color = if (rank == 1) RecruitColors.Amber else RecruitColors.TextDim,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "${starOf(combo.guaranteed)} · ${combo.time}",
-                color = RecruitColors.starColor(combo.guaranteed),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Text(
-            combo.summary,
-            color = RecruitColors.TextMain,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        // 干员明细（按星级降序）
-        combo.members.forEach { (rarity, names) ->
-            Row(modifier = Modifier.padding(top = 2.dp)) {
-                Text(
-                    starOf(rarity) + " ",
-                    color = RecruitColors.starColor(rarity),
-                    fontSize = 12.sp,
-                )
-                Text(
-                    names.take(6).joinToString("、") + if (names.size > 6) " …+${names.size - 6}" else "",
-                    color = RecruitColors.TextDim,
-                    fontSize = 12.sp,
-                )
-            }
-        }
     }
 }
