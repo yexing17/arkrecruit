@@ -55,23 +55,24 @@ fun ManualInputScreen(
     // 否则系统返回直接 finish Activity，与「← 返回」行为不一致（确认项）
     BackHandler { onBack() }
 
-    // 粘性底栏（速览卡 + 计算按钮）布局骨架：
-    // Box(滚动内容 weight 占满剩余空间 / 底栏贴底)。
-    // 速览卡不放滚动流里 —— 它的出现/消失/换行变化会把整个标签点选网格垂直推移，
-    // tap 目标在手指下移动（v0.6.3 审查确认项）；底栏伸缩只影响滚动区底部边距。
-    Box(
+    // 布局骨架：Column { weight(1f) 滚动内容; 底栏 }。
+    // 底栏不参与叠放而是真实占位 —— 两个 v0.6.4 审查确认项的根治：
+    //   1. 叠放时 Compose 按几何命中不看不透明度，点速览卡会穿透到被遮住的
+    //      隐藏 chip 上静默切换选择（hit-transparent）；
+    //   2. 固定 bottom padding 追不上速览卡最坏高度（大字号档 230~260dp）。
+    // 底栏伸缩只压缩滚动视口高度，网格内容相对屏幕顶部的位置不动，
+    // tap 目标不推移（v0.6.3 审查确认的原始缺陷同样不回归）。
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(RecruitColors.Bg),
     ) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                // 底部留出与底栏同量级的空间，最后一个标签分组不被遮住。
-                // 底栏实际高度随速览卡内容变化，这里留宽余量（审查过：宽余量
-                // 只是多一点空白，欠量才会遮内容）。
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 180.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
         ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) {
@@ -165,7 +166,6 @@ fun ManualInputScreen(
         // 速览卡随内容伸缩时只有底栏高度变化，点选网格不动。
         Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(RecruitColors.Bg)
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp, top = 8.dp),
