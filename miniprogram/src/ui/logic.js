@@ -392,6 +392,80 @@ function toComboView(combo, showNames) {
   };
 }
 
+/**
+ * 选完标签立即给出的一两行速览（不等用户点「计算推荐」）。
+ *
+ * 口径与 solver/render 一致，用词刻意保留「保住标签 / 被划则」的区别：
+ *   · 资深系是唯一标签不会被划的情形 → 必得；
+ *   · 稳出（时长兜底 ≥ 必出）→ 保底，被划也不怕；
+ *   · 其他 → 保住标签才有高星，被划则回落到时长保底。
+ *
+ * @param {ReadonlyArray<object>} combos solver.analyze() 的组合
+ * @param {number} [minGood=4]
+ * @returns {{line1:string,line2:string,tone:string}|null} 空输入返回 null。
+ *   tone: senior | stable | risk | mech | wasted，供 UI 上色。
+ */
+function quickVerdict(combos, minGood) {
+  const groups = classifyCombos(combos, minGood);
+
+  if (groups.good.length === 0 && groups.bad.length === 0 && groups.mech.length === 0) {
+    if (groups.wasted.length > 0) {
+      return {
+        line1: '这组标签在长时长招不到人',
+        line2: '只能短时长碰 1~2★',
+        tone: 'wasted',
+      };
+    }
+    return null;
+  }
+
+  if (groups.good.length === 0 && groups.bad.length === 0 && groups.mech.length > 0) {
+    return {
+      line1: '只有 1★ 支援机械',
+      line2: '寻访拿不到 · 只能公招短时长',
+      tone: 'mech',
+    };
+  }
+
+  const pick = groups.good.length > 0
+    ? groups.good[0]
+    : groups.bad[0];
+  const tagsText = Array.isArray(pick.tags) ? pick.tags.join(' + ') : '';
+  const guaranteed = Number(pick.guaranteed) || 0;
+  const ceiling = Number(pick.ceiling) || 0;
+  const floor = Number(pick.timeFloor) || 0;
+  const time = typeof pick.minTime === 'string' && pick.minTime.length > 0
+    ? pick.minTime
+    : '—';
+  const seniorLock = isSeniorTags(pick.tags);
+  const ceilingText = ' · 最高 ' + starText(ceiling);
+
+  let moreText = '';
+  if (groups.good.length > 1) {
+    moreText = ' · 另 ' + (groups.good.length - 1) + ' 组 4★+';
+  }
+
+  if (seniorLock) {
+    return {
+      line1: tagsText + ' → 必得 ' + starText(guaranteed) + ceilingText,
+      line2: '时长必须 9:00 · 标签不会被划' + moreText,
+      tone: 'senior',
+    };
+  }
+  if (floor >= guaranteed) {
+    return {
+      line1: tagsText + ' → 保底 ' + starText(floor) + ceilingText,
+      line2: '时长 ' + time + ' · 标签被划也不亏' + moreText,
+      tone: 'stable',
+    };
+  }
+  return {
+    line1: tagsText + ' → 保住标签 ' + starText(guaranteed) + ' 起' + ceilingText,
+    line2: '时长 ' + time + ' · 被划则 ' + starText(floor) + ' 起' + moreText,
+    tone: 'risk',
+  };
+}
+
 /** 时长参考行（页面折叠面板 + Node 测试共用） */
 function durationRows() {
   return [
@@ -486,6 +560,7 @@ module.exports = {
   toggleTag: toggleTag,
   classifyCombos: classifyCombos,
   toComboView: toComboView,
+  quickVerdict: quickVerdict,
   durationRows: durationRows,
   formatDataInfo: formatDataInfo,
 };

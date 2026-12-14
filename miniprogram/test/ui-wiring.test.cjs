@@ -176,3 +176,34 @@ test('renderCombos：支援机械与 3★ 同场时首推 3★，支援机械保
     '支援机械应全部进入独立分组，便于显示「寻访拿不到」说明',
   );
 });
+
+test('applySelection：选完标签立即给出速览 verdict，清空后消失', () => {
+  const config = loadPageConfig();
+  const core = require(path.join(SRC, 'core', 'index.js'));
+  const runtime = core.createRuntime(
+    require(path.join(SRC, 'data', 'operators.js')),
+    require(path.join(SRC, 'data', 'tags.js')),
+  );
+  const logic = require(path.join(SRC, 'ui', 'logic.js'));
+
+  const ctx = {
+    runtime: runtime,
+    tagGroups: logic.groupTags(runtime.corrector.validTags),
+    lastCombos: [],
+    computeVerdict: config.computeVerdict,
+    data: {},
+    setData: function (patch) {
+      this.data = Object.assign({}, this.data, patch);
+    },
+  };
+
+  config.applySelection.call(ctx, ['特种干员'], '');
+  const verdict = ctx.data.verdict;
+  assert.ok(verdict, '选择后应立即有 verdict');
+  assert.equal(verdict.tone, 'risk');
+  assert.ok(verdict.line1.indexOf('4★') > 0, '速览第一行应点出高星：' + verdict.line1);
+  assert.equal(ctx.data.hasResult, false, '速览不应展开完整结果');
+
+  config.applySelection.call(ctx, [], '');
+  assert.equal(ctx.data.verdict, null, '清空后 verdict 消失');
+});

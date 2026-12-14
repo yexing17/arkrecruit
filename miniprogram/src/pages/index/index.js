@@ -13,6 +13,7 @@ const {
   toggleTag,
   classifyCombos,
   toComboView,
+  quickVerdict,
   durationRows,
   formatDataInfo,
 } = require('../../ui/logic.js');
@@ -54,6 +55,7 @@ Page({
     // 选择
     groups: [],
     selected: [],
+    verdict: null,
     selectedCount: 0,
     selectedCountText: '0/' + MAX_SELECTED,
     selectedLimit: MAX_SELECTED,
@@ -127,6 +129,7 @@ Page({
         hint: '',
         hasResult: false,
         result: null,
+        verdict: null,
       });
       return;
     }
@@ -154,7 +157,18 @@ Page({
       hint: '',
       hasResult: false,
       result: null,
+      verdict: null,
     });
+  },
+
+  /** 实时速览：任何求解异常都静默降级为不显示，绝不能打断选择交互 */
+  computeVerdict(selected) {
+    try {
+      if (!this.runtime || selected.length === 0) return null;
+      return quickVerdict(this.runtime.solver.analyze(selected));
+    } catch (e) {
+      return null;
+    }
   },
 
   /** 选择变化后统一刷新派生字段，并作废旧结果 */
@@ -171,6 +185,7 @@ Page({
       hint: hint || '',
       hasResult: false,
       result: null,
+      verdict: this.computeVerdict(next),
     });
   },
 
@@ -302,6 +317,7 @@ Page({
     this.lastCombos = combos;
     this.setData({
       hasResult: true,
+      verdict: quickVerdict(combos, 4),
       result: {
         primary: primary,
         primaryLabel: primaryLabel,

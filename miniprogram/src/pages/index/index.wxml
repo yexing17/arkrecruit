@@ -92,6 +92,11 @@
         </view>
       </view>
       <view wx:else class="selected-empty">尚未选择 · 点选下方标签</view>
+      <!-- 实时速览：高星组合一两行结论，不用点计算 -->
+      <view wx:if="{{verdict}}" class="verdict verdict-{{verdict.tone}}">
+        <text class="verdict-line1">{{verdict.line1}}</text>
+        <text class="verdict-line2">{{verdict.line2}}</text>
+      </view>
     </view>
 
     <view class="content">

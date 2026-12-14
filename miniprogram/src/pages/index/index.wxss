@@ -830,3 +830,58 @@
   font-size: 20rpx;
   line-height: 1.7;
 }
+
+/* ---------- 实时速览 ---------- */
+.verdict {
+  margin-top: 16rpx;
+  padding: 14rpx 18rpx;
+  border-left: 4rpx solid #26303B;
+  background: #141A22;
+}
+
+.verdict-line1 {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #E8EEF5;
+  line-height: 1.5;
+}
+
+.verdict-line2 {
+  display: block;
+  font-size: 22rpx;
+  color: #7C8A9A;
+  line-height: 1.5;
+}
+
+.verdict-senior {
+  border-left-color: #E0B55C;
+}
+.verdict-senior .verdict-line1 {
+  color: #F0CE7A;
+}
+
+.verdict-stable {
+  border-left-color: #3DDB8F;
+}
+.verdict-stable .verdict-line1 {
+  color: #4FE3A0;
+}
+
+.verdict-risk {
+  border-left-color: #18D1FF;
+}
+.verdict-risk .verdict-line1 {
+  color: #3BD6F5;
+}
+
+.verdict-mech {
+  border-left-color: #18D1FF;
+}
+
+.verdict-wasted {
+  border-left-color: #5A6A7A;
+}
+.verdict-wasted .verdict-line1 {
+  color: #9AA8B6;
+}

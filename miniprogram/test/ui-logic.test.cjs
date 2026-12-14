@@ -16,6 +16,7 @@ const {
   toggleTag,
   classifyCombos,
   toComboView,
+  quickVerdict,
   durationRows,
   formatDataInfo,
 } = require('../src/ui/logic.js');
@@ -544,4 +545,59 @@ test('真实标签表：MAX_SELECTED=5 且 29 个默认标签均能分组', () =
   let count = 0;
   for (const group of groups) count += group.tags.length;
   assert.equal(count, 29);
+});
+
+test('quickVerdict：资深系必得（标签不会被划）', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  const senior = quickVerdict(runtime.solver.analyze(['高级资深干员']));
+  assert.equal(senior.tone, 'senior');
+  assert.equal(senior.line1, '高级资深干员 → 必得 6★ · 最高 6★');
+  assert.equal(senior.line2, '时长必须 9:00 · 标签不会被划');
+
+  const mid = quickVerdict(runtime.solver.analyze(['资深干员']));
+  assert.equal(mid.tone, 'senior');
+  assert.equal(mid.line1, '资深干员 → 必得 5★ · 最高 5★');
+});
+
+test('quickVerdict：风险组合写「保住标签」，稳出写「被划也不亏」', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  const risk = quickVerdict(runtime.solver.analyze(['特种干员']));
+  assert.equal(risk.tone, 'risk');
+  assert.equal(risk.line1, '特种干员 → 保住标签 4★ 起 · 最高 5★');
+  assert.equal(risk.line2, '时长 7:40 · 被划则 3★ 起');
+
+  const stable = quickVerdict(runtime.solver.analyze(['输出']));
+  assert.equal(stable.tone, 'stable');
+  assert.equal(stable.line1, '输出 → 保底 3★ · 最高 5★');
+  assert.equal(stable.line2, '时长 7:40 · 标签被划也不亏');
+});
+
+test('quickVerdict：只有支援机械 / 只有 wasted / 多组高星计数', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  const mech = quickVerdict(runtime.solver.analyze(['支援机械']));
+  assert.equal(mech.tone, 'mech');
+  assert.equal(mech.line1, '只有 1★ 支援机械');
+  assert.equal(mech.line2, '寻访拿不到 · 只能公招短时长');
+
+  const wasted = quickVerdict(runtime.solver.analyze(['新手']));
+  assert.equal(wasted.tone, 'wasted');
+  assert.equal(wasted.line1, '这组标签在长时长招不到人');
+
+  const multi = quickVerdict(runtime.solver.analyze(['控场', '远程位']));
+  assert.equal(multi.tone, 'risk');
+  assert.ok(multi.line2.indexOf('另 1 组 4★+') > 0, '多组高星应显示另计，实际：' + multi.line2);
+
+  assert.equal(quickVerdict([]), null);
 });
