@@ -39,6 +39,10 @@ exports.MIN_LEN_BOOST_2 = 4 * 60; // 4:00 → 下限 2★
 exports.MIN_LEN_BOOST_3 = 7 * 60 + 40; // 7:40 → 下限 3★
 exports.MIN_LEN_RARE = 9 * 60; // 9:00 → 资深系标签生效
 class Combo {
+    /** 只匹配六星又没有高资，不应把全池星级误标为可招募星级（对齐 Kotlin 派生属性） */
+    get requiresTopSenior() {
+        return this.wastedOnLongRun && this.guaranteed === 6;
+    }
     constructor(tags, guaranteed, ceiling, byR) {
         /** 只用于 UI 高亮的「稀有标签」命中（含爆发/控场等，这些仍需时长过滤） */
         this.hasRareTag = false;

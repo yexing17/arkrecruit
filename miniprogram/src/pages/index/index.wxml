@@ -1,49 +1,58 @@
-<!-- 组合卡片：所有字段由 ui/logic.js 预计算，模板内不做方法调用。 -->
+<!-- 组合卡片：标签 + 时钟时长首行，条件行紧随其后（与 Android PrtsComboBlock 同口径）。 -->
 <template name="combo-card">
-  <view class="combo-card">
-    <view class="combo-head">
-      <text class="combo-tags">{{tagsText}}</text>
-      <view class="combo-time">
-        <text class="time-label">推荐时长</text>
-        <text class="time-value">{{time}}</text>
+  <view class="ccard">
+    <view class="crow1">
+      <text class="ctags">{{tagsText}}</text>
+      <view wx:if="{{!requiresTopSenior}}" class="ctime">
+        <view class="vclock {{starCls}}"><view class="vclock-h"></view><view class="vclock-m"></view></view>
+        <text class="ctime-num {{starCls}}">{{time}}</text>
       </view>
     </view>
-
-    <view class="combo-metrics">
-      <view class="metric">
-        <text class="metric-label">{{seniorLock ? '必得' : '稳出'}}</text>
-        <text class="metric-value {{seniorLock ? 'is-gold' : ''}}">{{seniorLock ? guaranteedStar : floorStar}}</text>
-      </view>
-      <view wx:if="{{showRisk}}" class="metric">
-        <text class="metric-label">未划才有</text>
-        <text class="metric-value is-cyan">{{guaranteedStar}}</text>
-      </view>
-      <view class="metric">
-        <text class="metric-label">最高</text>
-        <text class="metric-value">{{ceilingStar}}</text>
-      </view>
-      <view class="metric">
-        <text class="metric-label">人数</text>
-        <text class="metric-value">{{countText}}</text>
+    <text class="ccond">{{requiresTopSenior ? conditionText : conditionText + ' · ' + countText}}</text>
+    <view wx:if="{{showNames && memberGroups.length}}" class="cmembers">
+      <view wx:for="{{memberGroups}}" wx:for-item="member" wx:key="rarity" class="cmember-row">
+        <text class="cmember-star s{{member.rarity}}">{{member.star}}</text>
+        <text class="cmember-names">{{member.namesText}}</text>
       </view>
     </view>
+  </view>
+</template>
 
-    <view class="combo-status status-{{statusTone}}">{{statusText}}</view>
-    <view wx:if="{{adviceText}}" class="combo-advice">{{adviceText}}</view>
-
-    <view class="combo-flags">
-      <text wx:if="{{seniorLock}}" class="flag flag-gold">资深锁定</text>
-      <text wx:if="{{supportMech}}" class="flag flag-cyan">支援机械</text>
-      <text wx:if="{{wastedOnLongRun}}" class="flag flag-warn">长时长无用</text>
-    </view>
-
-    <view wx:if="{{showNames && memberGroups.length}}" class="combo-members">
-      <view class="members-note">干员名 · 仅本地核对</view>
-      <view wx:for="{{memberGroups}}" wx:for-item="member" wx:key="rarity" class="member-row">
-        <text class="member-star">{{member.star}}</text>
-        <text class="member-names">{{member.namesText}}</text>
+<!-- 速览分层卡：角标 + 首选标签 + 时钟时长 + 双指标 + 备选点名（与 Android VerdictCard 同口径） -->
+<template name="verdict-card">
+  <view class="vcard">
+    <view class="vrow1">
+      <text class="vbadge {{starCls}}">{{toneLabel}}</text>
+      <text class="vpick">{{pickTags}}</text>
+      <view class="vtime {{starCls}}">
+        <view class="vclock {{starCls}}"><view class="vclock-h"></view><view class="vclock-m"></view></view>
+        <text class="vtime-num">{{time}}</text>
       </view>
     </view>
+    <view wx:if="{{single}}" class="vrow2">
+      <text class="vsingle {{starCls}}">{{single}}</text>
+    </view>
+    <view wx:elif="{{metrics}}" class="vrow2">
+      <block wx:for="{{metrics}}" wx:for-item="metric" wx:key="label">
+        <view class="vmetric">
+          <text class="vmetric-label">{{metric.label}}</text>
+          <text class="vmetric-value {{metric.cls}}">{{metric.value}}</text>
+        </view>
+      </block>
+    </view>
+    <scroll-view
+      wx:if="{{alternatives.length}}"
+      scroll-x
+      enhanced
+      show-scrollbar="{{false}}"
+      class="vrow3"
+    >
+      <text class="valt-label">备选</text>
+      <block wx:for="{{alternatives}}" wx:for-item="alt" wx:key="tagsText">
+        <text class="valt">{{alt.tagsText}}<text class="valt-star {{alt.starCls}}"> {{alt.star}}</text></text>
+      </block>
+      <text wx:if="{{remaining > 0}}" class="valt-label">另 {{remaining}} 组</text>
+    </scroll-view>
   </view>
 </template>
 
@@ -52,174 +61,106 @@
   <view class="topbar">
     <view class="brand">
       <view class="brand-mark"></view>
-      <view class="brand-copy">
-        <text class="brand-title">公招参考</text>
-        <text class="brand-sub">RECRUIT · MANUAL MVP</text>
-      </view>
+      <text class="brand-title">公招参考</text>
+      <text class="brand-sub">RECRUIT · MANUAL</text>
     </view>
     <view class="status">
-      <view class="status-diamond {{dataReady ? 'is-ok' : 'is-bad'}}"></view>
+      <view class="status-dot {{dataReady ? 'is-ok' : 'is-bad'}}"></view>
       <text class="status-text">{{dataStatusText}}</text>
     </view>
   </view>
 
   <!-- 错误态：数据加载失败时不白屏、不给错误推荐 -->
-  <view wx:if="{{error}}" class="error-wrap">
+  <view wx:if="{{error}}" class="body error-body">
     <view class="panel error-panel">
       <view class="error-title">数据加载失败</view>
       <text class="error-msg">{{error}}</text>
-      <view class="error-tip">页面没有白屏是故意的：运行时数据不完整时只显示错误，不会给出错误推荐。请确认 src/data 与 src/core 已随仓库提交，重新执行 npm run build 后再打开小程序。</view>
+      <view class="error-tip">运行时数据不完整时只显示错误，不会给出错误推荐。请确认 src/data 与 src/core 已随仓库提交，重新执行 npm run build 后再打开小程序。</view>
     </view>
   </view>
 
-  <block wx:else>
-    <!-- 已选标签条（粘性） -->
+  <view wx:else class="body">
+    <!-- 已选标签行（固定，不参与滚动） -->
     <view class="selected-bar">
-      <view class="selected-head">
-        <view class="selected-title">
-          <view class="diamond"></view>
-          <text>已选标签</text>
-        </view>
-        <view class="selected-tools">
-          <text class="selected-count {{selectedFull ? 'is-full' : ''}}">{{selectedCountText}}</text>
-          <text wx:if="{{hasSelection}}" class="clear-link" bindtap="onClear">清空</text>
-        </view>
+      <view class="selected-left">
+        <scroll-view wx:if="{{hasSelection}}" scroll-x enhanced show-scrollbar="{{false}}" class="selected-scroll">
+          <text
+            wx:for="{{selected}}"
+            wx:key="*this"
+            class="sel-chip"
+            data-tag="{{item}}"
+            bindtap="onTagTap"
+            hover-class="sel-chip-hover"
+          >{{item}} ×</text>
+        </scroll-view>
+        <text wx:else class="selected-empty">选择游戏中的标签，最多 5 个</text>
       </view>
-      <view wx:if="{{hasSelection}}" class="selected-chips">
-        <view wx:for="{{selected}}" wx:key="*this" class="chip" data-tag="{{item}}" bindtap="onTagTap">
-          <text class="chip-name">{{item}}</text>
-          <text class="chip-x">×</text>
-        </view>
-      </view>
-      <view wx:else class="selected-empty">尚未选择 · 点选下方标签</view>
-      <!-- 实时速览：高星组合一两行结论，不用点计算 -->
-      <view wx:if="{{verdict}}" class="verdict verdict-{{verdict.tone}}">
-        <text class="verdict-line1">{{verdict.line1}}</text>
-        <text class="verdict-line2">{{verdict.line2}}</text>
-        <text wx:if="{{verdict.line3}}" class="verdict-line3">{{verdict.line3}}</text>
+      <view class="selected-right">
+        <text class="selected-count {{selectedFull ? 'is-full' : ''}}">{{selectedCountText}}</text>
+        <text wx:if="{{hasSelection}}" class="clear-link" bindtap="onClear" hover-class="link-hover">清空</text>
       </view>
     </view>
 
-    <view class="content">
-      <!-- 标签分组选择 -->
+    <!-- 滚动内容：标签网格 + 结果 + 参考 + 页脚 -->
+    <scroll-view scroll-y enhanced class="content-scroll">
       <view class="tag-section">
-        <view class="section-head">
-          <text class="section-title">选择标签</text>
-          <text class="section-en">SELECT TAGS</text>
-          <text class="section-meta">{{selectedCountText}}</text>
-        </view>
-
-        <view class="tag-groups">
-          <view wx:for="{{groups}}" wx:key="key" class="tag-group">
-            <view class="group-head">
-              <text class="group-title">{{item.title}}</text>
-              <text class="group-en">{{item.en}}</text>
-              <view class="group-line"></view>
-            </view>
-            <view class="tag-grid">
-              <view
-                wx:for="{{item.tags}}"
-                wx:for-item="tag"
-                wx:key="name"
-                class="tag {{tag.active ? 'tag-active' : ''}}"
-                data-tag="{{tag.name}}"
-                bindtap="onTagTap"
-                hover-class="tag-hover"
-              >
-                <view class="tag-diamond {{tag.active ? 'is-active' : ''}}"></view>
-                <text class="tag-name">{{tag.name}}</text>
-              </view>
+        <view wx:for="{{groups}}" wx:key="key" class="tag-group">
+          <view class="group-head">
+            <text class="group-title">{{item.title}}</text>
+            <text class="group-en">{{item.en}}</text>
+            <view class="group-line"></view>
+          </view>
+          <view class="tag-grid {{item.key}}">
+            <view
+              wx:for="{{item.tags}}"
+              wx:for-item="tag"
+              wx:key="name"
+              class="tag {{tag.active ? 'tag-active' : ''}} {{selectedFull && !tag.active ? 'tag-dim' : ''}}"
+              data-tag="{{tag.name}}"
+              bindtap="onTagTap"
+              hover-class="tag-hover"
+            >
+              <text class="tag-name">{{tag.name}}</text>
             </view>
           </view>
         </view>
 
-        <view class="calc-row">
-          <view class="calc-btn {{hasSelection ? '' : 'is-disabled'}}" bindtap="onCalculate" hover-class="calc-btn-hover">
-            <text class="calc-text">计算推荐</text>
-          </view>
-        </view>
-        <view wx:if="{{hint}}" class="hint">{{hint}}</view>
-
-        <!-- 干员名开关：默认关闭 -->
         <view class="option-row">
-          <view class="option-copy">
-            <view class="option-title">显示干员名（本地核对）</view>
-            <view class="option-sub">默认关闭 · 公开发布需取得版权授权</view>
-          </view>
-          <switch class="names-switch" checked="{{showNames}}" color="#18D1FF" bindchange="onToggleNames"></switch>
+          <text class="option-title">显示干员名</text>
+          <text class="option-sub">默认关闭 · 仅本地核对</text>
+          <switch class="names-switch" checked="{{showNames}}" color="#45D8F9" bindchange="onToggleNames"></switch>
         </view>
       </view>
 
-      <!-- 结果区：首推高亮 + 其余分类列表 -->
+      <!-- 结果区：按「标签保留最低星级」分节，需高资独立 -->
       <view wx:if="{{hasResult}}" class="result-section">
-        <view class="section-head">
-          <text class="section-title">求解结果</text>
-          <text class="section-en">SOLVER OUTPUT</text>
-          <text class="section-meta">{{result.totalCount}} 个组合</text>
+        <view class="result-head">
+          <text class="result-title">公招推荐</text>
+          <text class="result-count">{{result.totalCount}} 组</text>
         </view>
 
         <view wx:if="{{result.noCombo}}" class="panel empty-panel">
           这组标签没有可用组合，试试减少或更换标签。
         </view>
-        <view wx:elif="{{result.noPrimary}}" class="notice">
-          这组标签没有常规推荐，见下方「不推荐」说明。
-        </view>
-        <view wx:elif="{{result.noGood}}" class="notice">
-          无 4★ 以上组合，以下为当前最高星级参考。
-        </view>
-
-        <view wx:if="{{result.primary}}" class="primary-wrap">
-          <view class="primary-flag">{{result.primaryLabel}}</view>
-          <template is="combo-card" data="{{...result.primary}}"></template>
-        </view>
-
-        <block wx:if="{{result.hasMoreGood}}">
-          <view class="sub-head">
-            <text>其余推荐</text>
-            <text class="sub-count">{{result.moreGood.length}}</text>
-          </view>
-          <block wx:for="{{result.moreGood}}" wx:key="key">
-            <template is="combo-card" data="{{...item}}"></template>
+        <block wx:else>
+          <block wx:for="{{result.sections}}" wx:for-item="sec" wx:key="key">
+            <view class="rsec-head">
+              <text class="rsec-title {{sec.rarityCls}}">{{sec.title}}</text>
+              <view class="rsec-line {{sec.rarityCls}}"></view>
+              <text class="rsec-count">{{sec.count}} 组</text>
+            </view>
+            <block wx:for="{{sec.cards}}" wx:for-item="card" wx:key="key">
+              <template is="combo-card" data="{{...card}}"></template>
+            </block>
           </block>
-        </block>
-
-        <block wx:if="{{result.hasMechList}}">
-          <view class="sub-head">
-            <text>支援机械 · 寻访拿不到</text>
-            <text class="sub-count">{{result.mechList.length}}</text>
-          </view>
-          <block wx:for="{{result.mechList}}" wx:key="key">
-            <template is="combo-card" data="{{...item}}"></template>
-          </block>
-        </block>
-
-        <block wx:if="{{result.hasBadList}}">
-          <view class="sub-head">
-            <text>其他组合 · 低于 4★</text>
-            <text class="sub-count">{{result.badList.length}}</text>
-          </view>
-          <block wx:for="{{result.badList}}" wx:key="key">
-            <template is="combo-card" data="{{...item}}"></template>
-          </block>
-        </block>
-
-        <block wx:if="{{result.hasWastedList}}">
-          <view class="sub-head">
-            <text>不推荐 · 长时长招不到人</text>
-            <text class="sub-count">{{result.wastedList.length}}</text>
-          </view>
-          <block wx:for="{{result.wastedList}}" wx:key="key">
-            <template is="combo-card" data="{{...item}}"></template>
-          </block>
+          <view class="result-note">组合星级以标签保留为前提，时长决定最低星级。</view>
         </block>
       </view>
 
       <!-- 时长参考（可折叠） -->
       <view class="panel duration-panel">
-        <view class="duration-head" bindtap="onToggleDuration" hover-class="duration-head-hover">
-          <view class="diamond"></view>
+        <view class="duration-head" bindtap="onToggleDuration" hover-class="link-hover">
           <text class="duration-title">时长参考</text>
-          <text class="duration-en">DURATION</text>
           <text class="duration-toggle">{{durationOpen ? '收起' : '展开'}}</text>
         </view>
         <view wx:if="{{durationOpen}}" class="duration-body">
@@ -231,42 +172,33 @@
           <view class="duration-tips">
             <text class="tip-line">· 标签只是期望，系统可能把标签划掉。</text>
             <text class="tip-line">· 划掉后按该时长整个池子随机，真正的下限来自时长。</text>
-            <text class="tip-line">· 资深干员 / 高级资深必须 9:00，否则标签会被划掉；这是唯一「标签不会被划」的情况。</text>
-            <text class="tip-line">· 无稀有标签时 7:40 与 9:00 上限都是 5★，拉 9:00 只多花时间，不加星。</text>
+            <text class="tip-line">· 资深干员 / 高级资深必须 9:00，否则标签会被划掉。</text>
+            <text class="tip-line">· 无稀有标签时 7:40 与 9:00 上限都是 5★。</text>
           </view>
         </view>
       </view>
 
-      <!-- 页脚免责声明与数据信息 -->
       <view class="footer">
-        <view class="footer-offline">
-          <view class="diamond"></view>
-          <text>非官方工具 · 本地求解 · 不联网</text>
-        </view>
-
+        <text class="footer-offline">非官方工具 · 本地求解 · 不联网</text>
         <view wx:if="{{info}}" class="footer-info">
-          <view class="footer-row">
-            <text class="footer-key">数据规模</text>
-            <text class="footer-value">{{info.operatorText}} · {{info.tagText}}</text>
-          </view>
-          <view class="footer-row">
-            <text class="footer-key">数据日期</text>
-            <text class="footer-value">{{info.dateText}}</text>
-          </view>
-          <view class="footer-row">
-            <text class="footer-key">服务器</text>
-            <text class="footer-value">{{info.serverText}}</text>
-          </view>
-          <view class="footer-row">
-            <text class="footer-key">数据版本</text>
-            <text class="footer-value">{{info.versionText}}</text>
-          </view>
+          <text class="footer-line">{{info.operatorText}} · {{info.tagText}} · {{info.serverText}}</text>
+          <text class="footer-line">数据 {{info.dateText}} · 版本 {{info.versionText}}</text>
         </view>
+        <text class="footer-license">干员名默认隐藏，仅用于本地核对。数据来源 MAA（AGPL-3.0）。</text>
+      </view>
+    </scroll-view>
 
-        <view class="footer-license">
-          干员名默认隐藏；开启「显示干员名（本地核对）」后仅用于个人核对。公开发布需取得数据与图片素材的版权授权。数据来源 MAA（AGPL-3.0）。
-        </view>
+    <!-- 固定底栏：速览分层卡 + 计算按钮（与 Android 手动页同构） -->
+    <view wx:if="{{!error}}" class="bottombar">
+      <template wx:if="{{verdictCard}}" is="verdict-card" data="{{...verdictCard}}"></template>
+      <view wx:if="{{hint}}" class="hint">{{hint}}</view>
+      <view
+        class="calc-btn {{hasSelection ? '' : 'is-disabled'}}"
+        bindtap="onCalculate"
+        hover-class="calc-btn-hover"
+      >
+        <text class="calc-text">{{hasSelection ? '查看全部组合' : '请先选择标签'}}</text>
       </view>
     </view>
-  </block>
+  </view>
 </view>

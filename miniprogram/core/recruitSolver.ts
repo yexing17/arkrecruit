@@ -54,6 +54,11 @@ export class Combo {
   /** 3~5★ 池为空：该组合在 7:40 以上招不到人，只能用很短时长碰 1~2★ */
   wastedOnLongRun = false;
 
+  /** 只匹配六星又没有高资，不应把全池星级误标为可招募星级（对齐 Kotlin 派生属性） */
+  get requiresTopSenior(): boolean {
+    return this.wastedOnLongRun && this.guaranteed === 6;
+  }
+
   /** 含「支援机械」标签：必出 1★ 支援机械干员，寻访拿不到，单独排序 */
   supportMech = false;
 

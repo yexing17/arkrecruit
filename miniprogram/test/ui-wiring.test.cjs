@@ -145,14 +145,13 @@ test('WXML 不引用网络或相机 API（离线约束）', () => {
   }
 });
 
-test('renderCombos：支援机械与 3★ 同场时首推 3★，支援机械保留独立分组', () => {
+test('renderCombos：按标签保留星级分节，需高资独立分节，支援机械不再单列首推', () => {
   const config = loadPageConfig();
   const core = require(path.join(SRC, 'core', 'index.js'));
   const runtime = core.createRuntime(
     require(path.join(SRC, 'data', 'operators.js')),
     require(path.join(SRC, 'data', 'tags.js')),
   );
-  const combos = runtime.solver.analyze(['支援机械', '输出']);
 
   const ctx = {
     runtime: runtime,
@@ -162,19 +161,29 @@ test('renderCombos：支援机械与 3★ 同场时首推 3★，支援机械保
       this.data = Object.assign({}, this.data, patch);
     },
   };
-  config.renderCombos.call(ctx, combos, false);
 
-  const result = ctx.data.result;
-  assert.ok(result.primary, '应产生首推');
-  assert.equal(result.primaryLabel, '当前最佳', '没有 4★+ 时首推应为当前最佳的低星组合');
-  assert.equal(result.primary.supportMech, false, '首推不应是 1★ 支援机械');
-  assert.equal(result.primary.guaranteed, 3, '首推应为必出 3★ 的组合');
-  assert.ok(result.mechCount > 0, '测试数据应包含支援机械组合');
-  assert.equal(
-    result.mechList.length,
-    result.mechCount,
-    '支援机械应全部进入独立分组，便于显示「寻访拿不到」说明',
+  // 控场+位移：「控场+位移」只匹配六星但没有高资标签 → 独立「需高资」节
+  config.renderCombos.call(ctx, runtime.solver.analyze(['控场', '位移']), false);
+  let result = ctx.data.result;
+  const titles = result.sections.map(function (sec) { return sec.title; });
+  assert.ok(titles.indexOf('需高资') > 0, '应有需高资分节：' + titles.join('/'));
+  assert.ok(titles.indexOf('需高资') > titles.indexOf('4★ 组合'), '需高资应在可用组合之后');
+  const needSenior = result.sections[result.sections.length - 1];
+  assert.equal(needSenior.title, '需高资');
+  assert.ok(
+    needSenior.cards[0].conditionText.indexOf('高级资深') >= 0,
+    '需高资条件行应说明必须选高资：' + needSenior.cards[0].conditionText,
   );
+  assert.equal(typeof ctx.data.verdictCard.pickTags, 'string');
+  assert.equal(ctx.data.verdictCard.time.length > 0, true);
+
+  // 支援机械+输出：机械不抢首推，按星级归入 1★ 分组
+  config.renderCombos.call(ctx, runtime.solver.analyze(['支援机械', '输出']), false);
+  result = ctx.data.result;
+  const first = result.sections[0];
+  assert.equal(first.rarityCls, 's3', '首个分节应是 3★（输出）：' + JSON.stringify(first.title));
+  const mechSection = result.sections[result.sections.length - 1];
+  assert.equal(mechSection.title, '1★ 组合');
 });
 
 test('applySelection：选完标签立即给出速览 verdict，清空后消失', () => {

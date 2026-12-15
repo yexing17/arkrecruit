@@ -382,6 +382,8 @@ function toComboView(combo, showNames) {
     supportMech: supportMech,
     wastedOnLongRun: wastedOnLongRun,
     hasRareTag: !!c.hasRareTag,
+    requiresTopSenior: !!c.requiresTopSenior,
+    starCls: 's' + guaranteedSafe,
     count: Number(c.count) || 0,
     countText: countText,
     summary: summary,
@@ -408,12 +410,19 @@ function toComboView(combo, showNames) {
 function quickVerdict(combos, minGood) {
   const groups = classifyCombos(combos, minGood);
 
+  const toneLabels = { senior: '锁星', stable: '推荐', risk: '首选', mech: '短时', wasted: '短时' };
+
   if (groups.good.length === 0 && groups.bad.length === 0 && groups.mech.length === 0) {
     if (groups.wasted.length > 0) {
       return {
         line1: '这组标签在长时长招不到人',
         line2: '只能短时长碰 1~2★',
+        line3: '',
         tone: 'wasted',
+        toneLabel: toneLabels.wasted,
+        pick: groups.wasted[0],
+        alternatives: [],
+        remaining: 0,
       };
     }
     return null;
@@ -423,7 +432,12 @@ function quickVerdict(combos, minGood) {
     return {
       line1: '只有 1★ 支援机械',
       line2: '寻访拿不到 · 只能公招短时长',
+      line3: '',
       tone: 'mech',
+      toneLabel: toneLabels.mech,
+      pick: groups.mech[0],
+      alternatives: [],
+      remaining: 0,
     };
   }
 
@@ -442,21 +456,19 @@ function quickVerdict(combos, minGood) {
 
   // 其他能必出（4★+）的组合也要点名：用户要据此决定招募时选哪几个标签。
   // 首行已经占了 good[0]，这里从 good[1] 起列至多 3 个，超出记数。
+  // 结构化字段（pick/alternatives/remaining）与 Android core.Verdict 对齐：
+  // 展示层直接复用组合对象，不解析文案，也不重新排序。
   const others = groups.good.slice(1);
+  const alternatives = others.slice(0, 3);
+  const remaining = others.length - alternatives.length;
   const parts = [];
-  const TAKE = 3;
-  for (let i = 0; i < others.length && i < TAKE; i++) {
-    const c = others[i];
+  for (let i = 0; i < alternatives.length; i++) {
+    const c = alternatives[i];
     const ct = Array.isArray(c.tags) ? c.tags.join('+') : '';
     parts.push(ct + ' ' + starText(Number(c.guaranteed) || 0));
   }
-  let line3 = '';
-  if (parts.length > 0) {
-    line3 = '其他必出：' + parts.join('、');
-    if (others.length > TAKE) {
-      line3 += '、…另 ' + (others.length - TAKE) + ' 组';
-    }
-  }
+  const line3 = parts.length === 0 ? ''
+    : '其他必出：' + parts.join('、') + (remaining > 0 ? '、…另 ' + remaining + ' 组' : '');
 
   if (seniorLock) {
     return {
@@ -464,6 +476,10 @@ function quickVerdict(combos, minGood) {
       line2: '时长必须 9:00 · 标签不会被划',
       line3: line3,
       tone: 'senior',
+      toneLabel: toneLabels.senior,
+      pick: pick,
+      alternatives: alternatives,
+      remaining: remaining,
     };
   }
   if (floor >= guaranteed) {
@@ -472,6 +488,10 @@ function quickVerdict(combos, minGood) {
       line2: '时长 ' + time + ' · 标签被划也不亏',
       line3: line3,
       tone: 'stable',
+      toneLabel: toneLabels.stable,
+      pick: pick,
+      alternatives: alternatives,
+      remaining: remaining,
     };
   }
   return {
@@ -479,6 +499,136 @@ function quickVerdict(combos, minGood) {
     line2: '时长 ' + time + ' · 被划则 ' + starText(floor) + ' 起',
     line3: line3,
     tone: 'risk',
+    toneLabel: toneLabels.risk,
+    pick: pick,
+    alternatives: alternatives,
+    remaining: remaining,
+  };
+}
+
+/**
+ * 结果分节视图：与 Android ResultList 同口径。
+ *
+ * 按「标签保留时的最低星级」分组（不是保底——时长才是保底）；
+ * 「需高资」组合（仅匹配六星但没选高级资深干员）独立放最后：
+ * 它只匹配到 6★ 却没高资标签，混进 6★ 组会误导成可以招募。
+ *
+ * @param {ReadonlyArray<object>} combos solver.analyze() 的组合
+ * @returns {Array<{rarity:number|null,title:string,starText:string,combos:object[]}>}
+ *   按稀有度降序；null（需高资）在最后；组内保持求解器排序。
+ */
+function groupCombosByRarity(combos) {
+  const byKey = new Map();
+  const list = Array.isArray(combos) ? combos : [];
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (!c || typeof c !== 'object') continue;
+    const key = c.requiresTopSenior ? null : Number(c.guaranteed) || 0;
+    if (!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(c);
+  }
+  const keys = Array.from(byKey.keys()).sort((a, b) => {
+    if (a === null) return 1;
+    if (b === null) return -1;
+    return b - a;
+  });
+  return keys.map((k) => ({
+    rarity: k,
+    title: k === null ? '需高资' : starText(k) + ' 组合',
+    starText: k === null ? '需高资' : starText(k),
+    count: byKey.get(k).length,
+    combos: byKey.get(k),
+  }));
+}
+
+/**
+ * 单个组合的条件行文案（与 Android PrtsComboBlock 对齐）。
+ *
+ * @param {object} combo 求解器 Combo（或 toComboView 的视图模型）
+ * @returns {string}
+ */
+function comboCondition(combo) {
+  const star = function (r) { return starText(r); };
+  if (combo.requiresTopSenior) return '仅匹配到 6★，不选高级资深干员无法招募';
+  const tags = Array.isArray(combo.tags) ? combo.tags : [];
+  if (combo.isSeniorLock || combo.seniorLock || isSeniorTags(tags)) {
+    return '资深锁定 ' + star(combo.guaranteed);
+  }
+  if (combo.supportMech) return '仅 1:00–3:50 可招募';
+  if (combo.wastedOnLongRun) return '7:40 起无法招到';
+  if (Number(combo.guaranteed) > Number(combo.timeFloor)) {
+    return '标签保留 ' + starRangeOf(combo.guaranteed, combo.ceiling) +
+      ' · 时长保底 ' + star(combo.timeFloor);
+  }
+  return '时长保底 ' + star(combo.timeFloor) + ' · 最高 ' + star(combo.ceiling);
+}
+
+/** 星级区间文案（与 Android starRange 对齐） */
+function starRangeOf(low, high) {
+  const lo = Number(low) || 0;
+  const hi = Number(high) || 0;
+  if (lo === hi) return lo + '★';
+  return lo + '–' + hi + '★';
+}
+
+/**
+ * 速览 → 分层卡片视图模型（与 Android VerdictCard 同口径）。
+ *
+ * 不再渲染整句 line1/line2/line3，而是：角标 + 首选标签 + 时钟时长 +
+ * 「标签保留 / 时长保底」双指标 + 备选组合点名。文案直接由组合字段生成，
+ * 不解析速览整句，也不重新排序。
+ *
+ * @param {object} verdict quickVerdict() 的返回（含 pick/alternatives/remaining）
+ * @returns {object|null}
+ */
+function verdictView(verdict) {
+  if (!verdict || typeof verdict !== 'object') return null;
+  const pick = verdict.pick;
+  if (!pick || typeof pick !== 'object') return null;
+
+  const guaranteed = Number(pick.guaranteed) || 0;
+  const ceiling = Number(pick.ceiling) || 0;
+  const floor = Number(pick.timeFloor) || 0;
+  const tone = typeof verdict.tone === 'string' ? verdict.tone : '';
+
+  // 单条说明（senior/mech/wasted）或双指标（stable/risk），与 Android 一致
+  let single = null;
+  let metrics = null;
+  if (tone === 'senior') {
+    single = '必得 ' + starText(guaranteed) + ' · 资深标签不会被划';
+  } else if (tone === 'mech') {
+    single = '目标 1★ · 仅限公招，时长不超过 3:50';
+  } else if (tone === 'wasted') {
+    single = '标签保留时 ' + starText(guaranteed) + ' · 7:40 起无法招到';
+  } else {
+    metrics = [
+      { label: '标签保留', value: starRangeOf(guaranteed, ceiling), cls: 'm-target' },
+      { label: '时长保底', value: starText(floor), cls: 'm-floor' },
+    ];
+  }
+
+  const alternatives = [];
+  const alts = Array.isArray(verdict.alternatives) ? verdict.alternatives : [];
+  for (let i = 0; i < alts.length; i++) {
+    const c = alts[i];
+    if (!c || !Array.isArray(c.tags)) continue;
+    alternatives.push({
+      tagsText: c.tags.join('+'),
+      star: (Number(c.guaranteed) || 0) + '★',
+      starCls: 's' + (Number(c.guaranteed) || 0),
+    });
+  }
+
+  return {
+    tone: tone,
+    toneLabel: typeof verdict.toneLabel === 'string' ? verdict.toneLabel : '',
+    pickTags: Array.isArray(pick.tags) ? pick.tags.join(' + ') : '',
+    time: typeof pick.minTime === 'string' ? pick.minTime : '—',
+    starCls: 's' + guaranteed,
+    single: single,
+    metrics: metrics,
+    alternatives: alternatives,
+    remaining: Number(verdict.remaining) || 0,
   };
 }
 
@@ -577,6 +727,10 @@ module.exports = {
   classifyCombos: classifyCombos,
   toComboView: toComboView,
   quickVerdict: quickVerdict,
+  groupCombosByRarity: groupCombosByRarity,
+  comboCondition: comboCondition,
+  starRangeOf: starRangeOf,
+  verdictView: verdictView,
   durationRows: durationRows,
   formatDataInfo: formatDataInfo,
 };

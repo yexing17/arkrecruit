@@ -11,9 +11,11 @@ const {
   MAX_SELECTED,
   groupTags,
   toggleTag,
-  classifyCombos,
   toComboView,
   quickVerdict,
+  verdictView,
+  comboCondition,
+  groupCombosByRarity,
   durationRows,
   formatDataInfo,
 } = require('../../ui/logic.js');
@@ -56,6 +58,7 @@ Page({
     groups: [],
     selected: [],
     verdict: null,
+    verdictCard: null,
     selectedCount: 0,
     selectedCountText: '0/' + MAX_SELECTED,
     selectedLimit: MAX_SELECTED,
@@ -130,6 +133,7 @@ Page({
         hasResult: false,
         result: null,
         verdict: null,
+        verdictCard: null,
       });
       return;
     }
@@ -158,6 +162,7 @@ Page({
       hasResult: false,
       result: null,
       verdict: null,
+      verdictCard: null,
     });
   },
 
@@ -175,6 +180,7 @@ Page({
   applySelection(selected, hint) {
     const next = selected.slice();
     this.lastCombos = [];
+    const verdict = this.computeVerdict(next);
     this.setData({
       selected: next,
       groups: decorateGroups(this.tagGroups, next),
@@ -185,7 +191,8 @@ Page({
       hint: hint || '',
       hasResult: false,
       result: null,
-      verdict: this.computeVerdict(next),
+      verdict: verdict,
+      verdictCard: verdictView(verdict),
     });
   },
 
@@ -261,82 +268,43 @@ Page({
 
   buildCard(combo, showNames) {
     const view = toComboView(combo, showNames);
-    try {
-      view.adviceText = this.runtime
-        ? this.runtime.solver.advice(combo)
-        : '';
-    } catch (e) {
-      view.adviceText = '';
-    }
+    view.conditionText = comboCondition(combo);
     return view;
   },
 
+  /**
+   * 与 Android ResultList 同口径：顶部速览卡 + 按「标签保留最低星级」分节。
+   * 不再设单独的首推卡 —— 速览卡已经是结论，分节覆盖全部组合。
+   */
   renderCombos(combos, showNames) {
-    const groups = classifyCombos(combos, 4);
-
-    const good = [];
-    for (let i = 0; i < groups.good.length; i++) {
-      good.push(this.buildCard(groups.good[i], showNames));
-    }
-    const mech = [];
-    for (let i = 0; i < groups.mech.length; i++) {
-      mech.push(this.buildCard(groups.mech[i], showNames));
-    }
-    const bad = [];
-    for (let i = 0; i < groups.bad.length; i++) {
-      bad.push(this.buildCard(groups.bad[i], showNames));
-    }
-    const wasted = [];
-    for (let i = 0; i < groups.wasted.length; i++) {
-      wasted.push(this.buildCard(groups.wasted[i], showNames));
+    const rawSections = groupCombosByRarity(combos);
+    const sections = [];
+    for (let i = 0; i < rawSections.length; i++) {
+      const sec = rawSections[i];
+      const cards = [];
+      for (let j = 0; j < sec.combos.length; j++) {
+        cards.push(this.buildCard(sec.combos[j], showNames));
+      }
+      sections.push({
+        key: sec.rarity === null ? 'need-senior' : 'r' + sec.rarity,
+        title: sec.title,
+        count: cards.length,
+        rarityCls: sec.rarity === null ? 'dim' : 's' + sec.rarity,
+        cards: cards,
+      });
     }
 
-    let primary = null;
-    let primaryLabel = '';
-    let moreGood = good;
-    let mechList = mech;
-    let badList = bad;
-
-    // 首推顺序与 Kotlin render 的「最好的一个」一致：
-    // 4★+ > 低于 4★ 的最高组合 > 支援机械（1★，寻访拿不到）。
-    // 支援机械永远保留在自己的分组里，避免被当成最高星级推荐。
-    if (good.length > 0) {
-      primary = good[0];
-      primaryLabel = '首推';
-      moreGood = good.slice(1);
-    } else if (bad.length > 0) {
-      primary = bad[0];
-      primaryLabel = '当前最佳';
-      badList = bad.slice(1);
-    } else if (mech.length > 0) {
-      primary = mech[0];
-      primaryLabel = '支援机械';
-      mechList = mech.slice(1);
-    }
+    const verdict = quickVerdict(combos, 4);
 
     this.lastCombos = combos;
     this.setData({
       hasResult: true,
-      verdict: quickVerdict(combos, 4),
+      verdict: verdict,
+      verdictCard: verdictView(verdict),
       result: {
-        primary: primary,
-        primaryLabel: primaryLabel,
-        noPrimary: primary === null,
-        moreGood: moreGood,
-        mechList: mechList,
-        badList: badList,
-        wastedList: wasted,
-        hasMoreGood: moreGood.length > 0,
-        hasMechList: mechList.length > 0,
-        hasBadList: badList.length > 0,
-        hasWastedList: wasted.length > 0,
+        sections: sections,
         noCombo: combos.length === 0,
-        noGood: groups.good.length === 0,
         totalCount: combos.length,
-        goodCount: good.length,
-        mechCount: mech.length,
-        badCount: bad.length,
-        wastedCount: wasted.length,
       },
     });
   },

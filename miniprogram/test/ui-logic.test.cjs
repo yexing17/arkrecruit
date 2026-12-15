@@ -17,6 +17,9 @@ const {
   classifyCombos,
   toComboView,
   quickVerdict,
+  verdictView,
+  groupCombosByRarity,
+  comboCondition,
   durationRows,
   formatDataInfo,
 } = require('../src/ui/logic.js');
@@ -620,4 +623,81 @@ test('quickVerdict：第三行点名其他必出组合，超出记数，无则�
   const plain = quickVerdict(runtime.solver.analyze(['输出']));
   assert.equal(plain.tone, 'stable');
   assert.equal(plain.line3, '');
+});
+
+test('verdictView：分层视图模型与 Android VerdictCard 同口径', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  // 风险组合：双指标（标签保留/时长保底）+ 备选点名
+  const risk = verdictView(quickVerdict(runtime.solver.analyze(['控场', '爆发', '减速'])));
+  assert.equal(risk.tone, 'risk');
+  assert.equal(risk.pickTags, '控场 + 减速');
+  assert.equal(risk.time, '7:40');
+  assert.deepEqual(risk.metrics, [
+    { label: '标签保留', value: '5★', cls: 'm-target' },
+    { label: '时长保底', value: '3★', cls: 'm-floor' },
+  ]);
+  assert.equal(risk.single, null);
+  assert.equal(risk.alternatives.length, 2);
+  assert.equal(risk.alternatives[0].tagsText, '控场');
+  assert.equal(risk.alternatives[0].star, '4★');
+  assert.equal(risk.alternatives[0].starCls, 's4');
+
+  // 资深锁：单条说明而非双指标
+  const senior = verdictView(quickVerdict(runtime.solver.analyze(['高级资深干员'])));
+  assert.equal(senior.single, '必得 6★ · 资深标签不会被划');
+  assert.equal(senior.metrics, null);
+  assert.equal(senior.toneLabel, '锁星');
+
+  // 支援机械与长时长无用的说明行
+  const mech = verdictView(quickVerdict(runtime.solver.analyze(['支援机械'])));
+  assert.equal(mech.single, '目标 1★ · 仅限公招，时长不超过 3:50');
+  const wasted = verdictView(quickVerdict(runtime.solver.analyze(['新手'])));
+  assert.equal(wasted.single, '标签保留时 2★ · 7:40 起无法招到');
+});
+
+test('groupCombosByRarity：按标签保留星级分组，需高资在最后且组内保持求解器序', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  const sections = groupCombosByRarity(runtime.solver.analyze(['控场', '位移']));
+  assert.deepEqual(sections.map(function (s) { return s.title; }), ['4★ 组合', '需高资']);
+  assert.equal(sections[0].count, 2);
+  assert.equal(sections[1].count, 1);
+  // 组内顺序仍是求解器排序（控场在位移前）
+  assert.equal(sections[0].combos[0].tags.join(''), '控场');
+  assert.ok(sections[1].combos[0].requiresTopSenior);
+
+  // 支援机械+输出：机械归 1★ 组而不是单独分区
+  const mech = groupCombosByRarity(runtime.solver.analyze(['支援机械', '输出']));
+  assert.equal(mech[0].title, '3★ 组合');
+  assert.equal(mech[mech.length - 1].title, '1★ 组合');
+});
+
+test('comboCondition：与 Android PrtsComboBlock 条件行同口径', () => {
+  const runtime = createRuntime(
+    require('../src/data/operators.js'),
+    require('../src/data/tags.js'),
+  );
+
+  const combos = runtime.solver.analyze(['控场', '位移']);
+  const needSenior = combos.find(function (c) { return c.requiresTopSenior; });
+  assert.equal(comboCondition(needSenior), '仅匹配到 6★，不选高级资深干员无法招募');
+
+  const output = runtime.solver.analyze(['输出'])[0];
+  assert.equal(comboCondition(output), '时长保底 3★ · 最高 5★');
+
+  const risk = runtime.solver.analyze(['控场'])[0];
+  assert.equal(comboCondition(risk), '标签保留 4–5★ · 时长保底 3★');
+
+  const mech = runtime.solver.analyze(['支援机械'])[0];
+  assert.equal(comboCondition(mech), '仅 1:00–3:50 可招募');
+
+  const senior = runtime.solver.analyze(['资深干员'])[0];
+  assert.equal(comboCondition(senior), '资深锁定 5★');
 });
