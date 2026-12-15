@@ -81,17 +81,35 @@ class QuickVerdictTest {
     }
 
     @Test fun `第三行点名其他必出组合 至多3个超出记数`() {
-        // 控场+远程位：除首行组合外应点名其余 4★+ 组合
-        val v = solver.quickVerdict(solver.analyze(listOf("控场", "远程位")))!!
-        assertTrue("第三行应以「其他必出：」开头: ${v.line3}", v.line3.isEmpty() || v.line3.startsWith("其他必出："))
+        val combos = solver.analyze(listOf("控场", "减速", "远程位", "治疗", "位移"))
+        // 「控场 + 位移」只匹配六星，但没有高资标签，不能作为高星备选。
+        assertTrue(combos.any { it.requiresTopSenior })
+        val high = combos.filter { !it.wastedOnLongRun && !it.supportMech && it.guaranteed >= 4 }
+        assertTrue("夹具必须覆盖超出三项的情况", high.size > 4)
+        val dense = solver.quickVerdict(combos)!!
+        assertEquals(high.first(), dense.pick)
+        assertEquals(high.subList(1, 4), dense.alternatives)
+        assertEquals(high.size - 4, dense.remaining)
+        val names = dense.alternatives.joinToString("、") { it.tags.joinToString("+") + " ${it.guaranteed}★" }
+        assertEquals("其他必出：$names、…另 ${dense.remaining} 组", dense.line3)
+    }
 
-        // 5 个全高星标签：必出组合密集，超出 3 个要记数且不超列
-        val dense = solver.quickVerdict(solver.analyze(listOf("控场", "减速", "远程位", "治疗", "位移")))!!
-        if (dense.line3.isNotEmpty()) {
-            assertTrue(dense.line3.startsWith("其他必出："))
-            val listed = dense.line3.substring("其他必出：".length)
-            val pieces = listed.split("、").filter { it.isNotEmpty() }
-            assertTrue("点名至多 3 个 + 记数尾注: $listed", pieces.size <= 4)
+    @Test fun `速览保留标签目标与时长保底并给出两个单签备选`() {
+        val v = solver.quickVerdict(solver.analyze(listOf("控场", "爆发", "减速")))!!
+        assertEquals(setOf("控场", "减速"), v.pick.tags.toSet())
+        assertEquals("7:40", v.pick.minTime)
+        assertEquals(5, v.pick.guaranteed)
+        assertEquals(3, v.pick.timeFloor)
+        assertEquals(setOf("控场", "爆发"), v.alternatives.map { it.tags.single() }.toSet())
+        assertEquals(0, v.remaining)
+    }
+
+    @Test fun `特殊标签速览也使用实际组合的时长`() {
+        for ((tag, duration) in mapOf("支援机械" to "1:00", "新手" to "4:00", "高级资深干员" to "9:00")) {
+            val v = solver.quickVerdict(solver.analyze(listOf(tag)))!!
+            assertEquals(listOf(tag), v.pick.tags)
+            assertEquals(duration, v.pick.minTime)
+            assertTrue(v.alternatives.isEmpty())
         }
     }
 

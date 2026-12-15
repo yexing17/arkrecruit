@@ -17,7 +17,8 @@ import java.util.Locale
 class RecruitState {
     /** 一个推荐组合 + 展开明细 */
     data class ComboView(
-        val summary: String,
+        val countText: String,
+        val timeFloor: Int,
         val time: String,
         val guaranteed: Int,
         val ceiling: Int,
@@ -27,6 +28,7 @@ class RecruitState {
         val members: List<Pair<Int, List<String>>>,
         val isSeniorLock: Boolean,
         val wastedOnLongRun: Boolean,
+        val requiresTopSenior: Boolean,
         val supportMech: Boolean,
     )
 
@@ -97,7 +99,8 @@ class RecruitState {
         for (c in combos) {
             topCombos.add(
                 ComboView(
-                    summary = s.summaryLine(c),
+                    countText = c.countText(),
+                    timeFloor = c.timeFloor,
                     time = c.minTime,
                     guaranteed = c.guaranteed,
                     ceiling = c.ceiling,
@@ -107,6 +110,7 @@ class RecruitState {
                         .map { it.key to it.value },
                     isSeniorLock = c.tags.contains("资深干员") || c.tags.contains("高级资深干员"),
                     wastedOnLongRun = c.wastedOnLongRun,
+                    requiresTopSenior = c.requiresTopSenior,
                     supportMech = c.supportMech,
                 )
             )

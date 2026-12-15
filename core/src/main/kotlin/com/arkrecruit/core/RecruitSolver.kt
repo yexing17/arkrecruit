@@ -31,8 +31,11 @@ class RecruitSolver(ops: List<Op>) {
         /** 只用于 UI 高亮的「稀有标签」命中（含爆发/控场等，这些仍需时长过滤） */
         var hasRareTag: Boolean = false
 
-        /** 3~5★ 池为空：该组合在 7:40 以上招不到人，只能用很短时长碰 1~2★ */
+        /** 普通组合的 3~5★ 池为空：可能是短时标签，也可能只匹配到六星。 */
         var wastedOnLongRun: Boolean = false
+
+        /** 只匹配六星又没有高资，不应把全池星级误标为可招募星级。 */
+        val requiresTopSenior: Boolean get() = wastedOnLongRun && guaranteed == 6
 
         /** 含「支援机械」标签：必出 1★ 支援机械干员，寻访拿不到，单独排序 */
         var supportMech: Boolean = false
@@ -299,7 +302,16 @@ class RecruitSolver(ops: List<Op>) {
      * line3 点名其他能必出（4★+）的组合（至多 3 个，超出记数），
      * 因为用户要据此决定招募时选哪几个标签。
      */
-    data class Verdict(val line1: String, val line2: String, val line3: String, val tone: VerdictTone)
+    data class Verdict(
+        val line1: String,
+        val line2: String,
+        val line3: String,
+        val tone: VerdictTone,
+        // 结构化展示直接复用生成文本的组合，不解析文案，也不让 UI 重新排序。
+        val pick: Combo,
+        val alternatives: List<Combo> = emptyList(),
+        val remaining: Int = 0,
+    )
 
     fun quickVerdict(combos: List<Combo>, minGood: Int = 4): Verdict? {
         val good = ArrayList<Combo>()
@@ -317,13 +329,13 @@ class RecruitSolver(ops: List<Op>) {
 
         if (good.isEmpty() && bad.isEmpty() && mech.isEmpty()) {
             return if (wasted.isNotEmpty()) {
-                Verdict("这组标签在长时长招不到人", "只能短时长碰 1~2★", "", VerdictTone.WASTED)
+                Verdict("这组标签在长时长招不到人", "只能短时长碰 1~2★", "", VerdictTone.WASTED, wasted.first())
             } else {
                 null
             }
         }
         if (good.isEmpty() && bad.isEmpty()) {
-            return Verdict("只有 1★ 支援机械", "寻访拿不到 · 只能公招短时长", "", VerdictTone.MECH)
+            return Verdict("只有 1★ 支援机械", "寻访拿不到 · 只能公招短时长", "", VerdictTone.MECH, mech.first())
         }
 
         val pick = if (good.isNotEmpty()) good[0] else bad[0]
@@ -333,34 +345,30 @@ class RecruitSolver(ops: List<Op>) {
 
         // 其他必出（4★+）组合点名：首行已占 good[0]，从 good[1] 起至多 3 个，超出记数
         val others = good.drop(1)
-        val parts = ArrayList<String>()
-        for (i in others.indices) {
-            if (i >= 3) break
-            parts.add(others[i].label().replace(" + ", "+") + " " + STAR[others[i].guaranteed])
-        }
-        var line3 = ""
-        if (parts.isNotEmpty()) {
-            line3 = "其他必出：" + parts.joinToString("、")
-            if (others.size > 3) line3 += "、…另 " + (others.size - 3) + " 组"
-        }
+        val alternatives = others.take(3)
+        val remaining = others.size - alternatives.size
+        val line3 = if (alternatives.isEmpty()) "" else alternatives.joinToString(
+            separator = "、", prefix = "其他必出：",
+            postfix = if (remaining > 0) "、…另 $remaining 组" else "",
+        ) { it.tags.joinToString("+") + " " + STAR[it.guaranteed] }
+
+        fun verdict(line1: String, line2: String, tone: VerdictTone) =
+            Verdict(line1, line2, line3, tone, pick, alternatives, remaining)
 
         return when {
-            seniorLock -> Verdict(
+            seniorLock -> verdict(
                 "$tagsText → 必得 " + STAR[pick.guaranteed] + ceilingText,
                 "时长必须 9:00 · 标签不会被划",
-                line3,
                 VerdictTone.SENIOR,
             )
-            pick.timeFloor >= pick.guaranteed -> Verdict(
+            pick.timeFloor >= pick.guaranteed -> verdict(
                 "$tagsText → 保底 " + STAR[pick.timeFloor] + ceilingText,
                 "时长 " + pick.minTime + " · 标签被划也不亏",
-                line3,
                 VerdictTone.STABLE,
             )
-            else -> Verdict(
+            else -> verdict(
                 "$tagsText → 保住标签 " + STAR[pick.guaranteed] + " 起" + ceilingText,
                 "时长 " + pick.minTime + " · 被划则 " + STAR[pick.timeFloor] + " 起",
-                line3,
                 VerdictTone.RISK,
             )
         }
