@@ -102,7 +102,7 @@
     </view>
 
     <!-- 滚动内容：标签网格 + 结果 + 参考 + 页脚 -->
-    <scroll-view scroll-y enhanced class="content-scroll">
+    <scroll-view scroll-y enhanced class="content-scroll" scroll-into-view="{{scrollTarget}}" scroll-with-animation>
       <view class="tag-section">
         <view wx:for="{{groups}}" wx:key="key" class="tag-group">
           <view class="group-head">
@@ -133,7 +133,7 @@
       </view>
 
       <!-- 结果区：按「标签保留最低星级」分节，需高资独立 -->
-      <view wx:if="{{hasResult}}" class="result-section">
+      <view wx:if="{{hasResult}}" class="result-section" id="result">
         <view class="result-head">
           <text class="result-title">公招推荐</text>
           <text class="result-count">{{result.totalCount}} 组</text>

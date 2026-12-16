@@ -73,6 +73,9 @@ Page({
     hasResult: false,
     result: null,
 
+    // 滚动定位（计算后自动滚到结果区）
+    scrollTarget: '',
+
     // 参考
     durationList: durationRows(),
     durationOpen: false,
@@ -306,7 +309,15 @@ Page({
         noCombo: combos.length === 0,
         totalCount: combos.length,
       },
+      // 先清空再设置：连续计算同一组标签时也能重新触发滚动
+      scrollTarget: '',
     });
+    var self = this;
+    if (typeof wx !== 'undefined' && typeof wx.nextTick === 'function') {
+      wx.nextTick(function () { self.setData({ scrollTarget: 'result' }); });
+    } else {
+      this.setData({ scrollTarget: 'result' });
+    }
   },
 
   onToggleNames(e) {
