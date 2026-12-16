@@ -2,7 +2,7 @@
   "description": "公招参考 · 手动标签版 MVP（本地求解，无相机、无 OCR、不联网）",
   "miniprogramRoot": "src/",
   "compileType": "miniprogram",
-  "appid": "touristappid",
+  "appid": "wx5dd4f53b79b5fb9d",
   "libVersion": "3.5.8",
   "projectname": "arkrecruit-miniprogram",
   "setting": {

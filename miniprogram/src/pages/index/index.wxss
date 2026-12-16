@@ -411,29 +411,7 @@ page {
   background: #82C5F5;
 }
 
-.cmembers {
-  margin-top: 10rpx;
-  border-top: 1rpx solid #2C3745;
-  padding-top: 8rpx;
-}
 
-.cmember-row {
-  display: flex;
-  margin: 6rpx 0;
-}
-
-.cmember-star {
-  flex-shrink: 0;
-  font-size: 21rpx;
-  font-weight: bold;
-  margin-right: 10rpx;
-}
-
-.cmember-names {
-  color: #B8C4D2;
-  font-size: 21rpx;
-  line-height: 1.5;
-}
 
 /* ---------- 速览分层卡 ---------- */
 .vcard {
@@ -709,3 +687,125 @@ page {
 .vbadge.s4 { background: #C9A2FF; }
 .vbadge.s5 { background: #FFDA89; }
 .vbadge.s6 { background: #FFA45B; }
+
+/* ---------- 干员卡（PRTS 式，与 Android OperatorPortrait 同构） ---------- */
+.conly {
+  display: flex;
+  align-items: center;
+  margin-top: 14rpx;
+}
+
+.conly-info {
+  margin-left: 20rpx;
+}
+
+.conly-name {
+  display: block;
+  color: #F2F4F7;
+  font-size: 28rpx;
+  font-weight: bold;
+  line-height: 1.4;
+}
+
+.conly-meta {
+  display: block;
+  font-size: 22rpx;
+  margin-top: 4rpx;
+}
+
+.cgrid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 12rpx;
+}
+
+.cgrid-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 108rpx;
+  margin: 0 12rpx 14rpx 0;
+}
+
+.cgrid-name {
+  color: #F2F4F7;
+  font-size: 19rpx;
+  margin-top: 6rpx;
+  max-width: 108rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cportrait {
+  position: relative;
+  width: 100rpx;
+  height: 100rpx;
+  border-radius: 8rpx;
+  overflow: hidden;
+  background: #171D26;
+}
+
+.cportrait-lg {
+  width: 108rpx;
+  height: 108rpx;
+  flex-shrink: 0;
+}
+
+.cavatar {
+  width: 100%;
+  height: 100%;
+}
+
+.cavatar-fallback {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 34rpx;
+  font-weight: bold;
+}
+
+.copstar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 17rpx;
+  font-weight: bold;
+  background: rgba(16, 21, 28, 0.85);
+  border-radius: 0 0 0 8rpx;
+  padding: 2rpx 6rpx;
+}
+
+.cclass-badge {
+  position: absolute;
+  left: 0;
+  bottom: 4rpx;
+  width: 26rpx;
+  height: 26rpx;
+  background: rgba(16, 21, 28, 0.8);
+  border-radius: 0 6rpx 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cclass-icon {
+  width: 20rpx;
+  height: 20rpx;
+}
+
+.crarity-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4rpx;
+}
+
+.crarity-line.s1 { background: #BABABA; }
+.crarity-line.s2 { background: #D3DC35; }
+.crarity-line.s3 { background: #82C5F5; }
+.crarity-line.s4 { background: #C9A2FF; }
+.crarity-line.s5 { background: #FFDA89; }
+.crarity-line.s6 { background: #FFA45B; }

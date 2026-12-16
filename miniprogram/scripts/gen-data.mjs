@@ -90,6 +90,33 @@ const manifest = {
 };
 emit('manifest', 'data/operators.json 与 data/tags.json', manifest);
 
+// 头像与职业映射（源自 Android assets/avatars.json 与职业标签推导，与 Android classOf 同口径）
+{
+  const avatarRaw = JSON.parse(
+    readFileSync(join(root, '..', 'app', 'src', 'main', 'assets', 'avatars.json'), 'utf8'),
+  );
+  const classTags = [
+    ['近卫干员', '近卫'], ['狙击干员', '狙击'], ['重装干员', '重装'],
+    ['医疗干员', '医疗'], ['辅助干员', '辅助'], ['术师干员', '术师'],
+    ['特种干员', '特种'], ['先锋干员', '先锋'],
+  ];
+  const classOf = {};
+  for (const op of operatorsFile.operators) {
+    for (const [tag, cls] of classTags) {
+      if (op.tags.includes(tag)) { classOf[op.name] = cls; break; }
+    }
+  }
+  const classIconFiles = {
+    近卫: 'guard', 狙击: 'sniper', 重装: 'defender', 医疗: 'medic',
+    辅助: 'supporter', 术师: 'caster', 特种: 'specialist', 先锋: 'vanguard',
+  };
+  emit('avatars', 'app/src/main/assets/avatars.json + operators.json 职业标签推导', {
+    avatars: avatarRaw.map,
+    classOf,
+    classIconFiles,
+  });
+}
+
 console.log(
   `data: ${manifest.operators.count} 名干员 · ${manifest.tags.validTagCount} 个标签 · ` +
     `${manifest.tags.aliasTagCount} 组别名 · operators sha256=${opsDigest.slice(0, 16)}…`,

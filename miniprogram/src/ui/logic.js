@@ -183,6 +183,43 @@ function classifyCombos(combos, minGood) {
   return { good: good, mech: mech, wasted: wasted, bad: bad };
 }
 
+/**
+ * 组合成员 → Android PRTS 式干员卡视图。
+ *
+ * @param {object} combo toComboView 的输入（solver Combo 或其成员展开结果）
+ * @param {object} assets {avatars, classOf, classIconFiles}（src/data/avatars.js）
+ * @returns {Array<{name,rarity,star,starCls,avatarSrc,hasAvatar,classIconSrc,className,only}>}
+ *   星级保持求解器顺序（不降序重排）。
+ */
+function operatorCardViews(combo, assets) {
+  const groups = memberGroupsOf(combo);
+  const avatars = assets && assets.avatars ? assets.avatars : {};
+  const classOf = assets && assets.classOf ? assets.classOf : {};
+  const classIconFiles = assets && assets.classIconFiles ? assets.classIconFiles : {};
+
+  const out = [];
+  for (let i = 0; i < groups.groups.length; i++) {
+    const rarity = groups.groups[i].rarity;
+    const names = groups.groups[i].names;
+    for (let j = 0; j < names.length; j++) {
+      const name = names[j];
+      const file = avatars[name];
+      const cls = classOf[name] || '';
+      out.push({
+        name: name,
+        rarity: rarity,
+        star: rarity + '★',
+        starCls: 's' + rarity,
+        avatarSrc: file ? '/assets/avatars/' + file : '',
+        hasAvatar: !!file,
+        classIconSrc: cls && classIconFiles[cls] ? '/assets/classes/' + classIconFiles[cls] + '.webp' : '',
+        className: cls,
+      });
+    }
+  }
+  return out;
+}
+
 /** 数字星级 → "5★"；越界显示 "—" */
 function starText(rarity) {
   const n = Number(rarity);
@@ -731,6 +768,7 @@ module.exports = {
   comboCondition: comboCondition,
   starRangeOf: starRangeOf,
   verdictView: verdictView,
+  operatorCardViews: operatorCardViews,
   durationRows: durationRows,
   formatDataInfo: formatDataInfo,
 };

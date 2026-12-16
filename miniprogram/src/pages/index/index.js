@@ -16,12 +16,19 @@ const {
   verdictView,
   comboCondition,
   groupCombosByRarity,
+  operatorCardViews,
   durationRows,
   formatDataInfo,
 } = require('../../ui/logic.js');
 
-/** 干员名默认不展示；页面开关仅供本地核对 */
-const SHOW_OPERATOR_NAMES = false;
+/** 干员头像/职业映射（生成物，随包提交） */
+const avatarAssets = require('../../data/avatars.js');
+
+/**
+ * 干员名与头像默认展示（与 Android 0.6.7 全新样式对齐）；
+ * 版权说明在页脚，测试/审核期间可用开关关闭。
+ */
+const SHOW_OPERATOR_NAMES = true;
 
 /** 给分组里的标签补上 active 标记，供 WXML 直接绑定 */
 function decorateGroups(groups, selected) {
@@ -272,6 +279,10 @@ Page({
   buildCard(combo, showNames) {
     const view = toComboView(combo, showNames);
     view.conditionText = comboCondition(combo);
+    const cards = showNames ? operatorCardViews(combo, avatarAssets) : [];
+    view.operatorCards = cards;
+    view.onlyCard = cards.length === 1 ? cards[0] : null;
+    view.multiCards = cards.length > 1 ? cards : [];
     return view;
   },
 

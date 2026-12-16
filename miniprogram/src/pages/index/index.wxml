@@ -1,4 +1,4 @@
-<!-- 组合卡片：标签 + 时钟时长首行，条件行紧随其后（与 Android PrtsComboBlock 同口径）。 -->
+<!-- 组合卡片：PRTS 式——标签 + 时钟时长首行，条件行，干员头像网格（与 Android 同构）。 -->
 <template name="combo-card">
   <view class="ccard">
     <view class="crow1">
@@ -9,10 +9,36 @@
       </view>
     </view>
     <text class="ccond">{{requiresTopSenior ? conditionText : conditionText + ' · ' + countText}}</text>
-    <view wx:if="{{showNames && memberGroups.length}}" class="cmembers">
-      <view wx:for="{{memberGroups}}" wx:for-item="member" wx:key="rarity" class="cmember-row">
-        <text class="cmember-star s{{member.rarity}}">{{member.star}}</text>
-        <text class="cmember-names">{{member.namesText}}</text>
+
+    <!-- 唯一候选：横向大卡 -->
+    <view wx:if="{{onlyCard}}" class="conly">
+      <view class="cportrait cportrait-lg">
+        <image wx:if="{{onlyCard.hasAvatar}}" src="{{onlyCard.avatarSrc}}" class="cavatar" mode="aspectFill"></image>
+        <text wx:else class="cavatar-fallback {{onlyCard.starCls}}">{{onlyCard.name[0]}}</text>
+        <text wx:if="{{onlyCard.classIconSrc}}" class="cclass-badge">
+          <image src="{{onlyCard.classIconSrc}}" class="cclass-icon" mode="aspectFit"></image>
+        </text>
+        <view class="crarity-line {{onlyCard.starCls}}"></view>
+      </view>
+      <view class="conly-info">
+        <text class="conly-name">{{onlyCard.name}}</text>
+        <text class="conly-meta {{onlyCard.starCls}}">{{onlyCard.star}} {{onlyCard.className}}</text>
+      </view>
+    </view>
+
+    <!-- 多候选：头像网格 -->
+    <view wx:elif="{{multiCards.length}}" class="cgrid">
+      <view wx:for="{{multiCards}}" wx:for-item="op" wx:key="name" class="cgrid-item">
+        <view class="cportrait">
+          <image wx:if="{{op.hasAvatar}}" src="{{op.avatarSrc}}" class="cavatar" mode="aspectFill"></image>
+          <text wx:else class="cavatar-fallback {{op.starCls}}">{{op.name[0]}}</text>
+          <text class="copstar {{op.starCls}}">{{op.star}}</text>
+          <text wx:if="{{op.classIconSrc}}" class="cclass-badge">
+            <image src="{{op.classIconSrc}}" class="cclass-icon" mode="aspectFit"></image>
+          </text>
+          <view class="crarity-line {{op.starCls}}"></view>
+        </view>
+        <text class="cgrid-name">{{op.name}}</text>
       </view>
     </view>
   </view>
@@ -126,8 +152,8 @@
         </view>
 
         <view class="option-row">
-          <text class="option-title">显示干员名</text>
-          <text class="option-sub">默认关闭 · 仅本地核对</text>
+          <text class="option-title">显示干员名与头像</text>
+          <text class="option-sub">关闭后只显示组合与星级</text>
           <switch class="names-switch" checked="{{showNames}}" color="#45D8F9" bindchange="onToggleNames"></switch>
         </view>
       </view>
@@ -184,7 +210,7 @@
           <text class="footer-line">{{info.operatorText}} · {{info.tagText}} · {{info.serverText}}</text>
           <text class="footer-line">数据 {{info.dateText}} · 版本 {{info.versionText}}</text>
         </view>
-        <text class="footer-license">干员名默认隐藏，仅用于本地核对。数据来源 MAA（AGPL-3.0）。</text>
+        <text class="footer-license">干员头像与名称版权归鹰角网络（PRTS.wiki 分发）。数据来源 MAA（AGPL-3.0）。非商业 fan 工具。</text>
       </view>
     </scroll-view>
 
